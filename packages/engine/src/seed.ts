@@ -102,7 +102,7 @@ const roeB: RoEPolicy = {
     { kind: 'cidr', value: '10.0.5.0/24', effect: 'include' },
   ],
   technique_allow: ['T1*'], technique_deny: ['T1485', 'T1486'],
-  windows: [{ start: '20:00', end: '06:00', tz: 'Asia/Kolkata' }],
+  windows: [], // always-on so a daytime tester can run it after dual-control sign-off
   destructive_requires_approval: true,
   enabled_tools: ['tl_nmap', 'tl_nuclei', 'tl_sqlmap'],
   enabled_siem: ['siem_splunk'],
@@ -149,7 +149,7 @@ const templates: Template[] = [
   },
 ];
 
-function seed(): void {
+export function seedStore(): void {
   store.reset();
   store.set('tenants', [{ id: TENANT, name: 'Acme Bank', residency_floor: 'in-region' }]);
   store.set('users', users);
@@ -171,4 +171,5 @@ function seed(): void {
   console.log('Login emails: lead@ / approver@ / operator@ / soc@ / auditor@ / admin@ acme-bank.test');
 }
 
-seed();
+// Run the seed only when executed directly (npm run seed), not when imported for auto-seed.
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('/seed.ts')) seedStore();

@@ -7,6 +7,7 @@ import { nanoid } from 'nanoid';
 import type { Permission, Principal, RoEPolicy, ScopeRule } from '@redhawk/shared';
 import { canHalt } from '@redhawk/shared';
 import { all, filter, find, insert, update } from '../store/db.js';
+import { seedStore } from '../seed.js';
 import { DEMO_PASSWORD, login, logout, principalFromRequest } from '../context.js';
 import { hasPermission } from '../rtl/rbac.js';
 import { issueStepUp, signRoE, approveAction, signaturesFor, voidSignatures, SignOffError } from '../rtl/signoff.js';
@@ -711,6 +712,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     else insert('tenant_settings', { ...settingsFor(p.tenant_id), ...b });
     auditAllow(p, 'admin', 'settings', `updated tenant settings (branding/retention/licensing)`);
     return settingsFor(p.tenant_id);
+  });
+
+  // Reset the demo store to its seeded state (admin). Convenience for human testing.
+  app.post('/v1/admin/reseed', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    seedStore();
+    return { ok: true, ts: now() };
   });
 
   app.get('/v1/health', async () => ({ ok: true, demo_password: DEMO_PASSWORD, ts: now() }));

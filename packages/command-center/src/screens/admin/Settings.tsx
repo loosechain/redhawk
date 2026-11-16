@@ -60,7 +60,10 @@ export function Settings() {
         </Card>
       </div>
 
-      <div className="rowflex" style={{ marginTop: 16 }}><button className="btn primary" onClick={save}>Save settings</button></div>
+      <div className="rowflex" style={{ marginTop: 16, justifyContent: 'space-between' }}>
+        <button className="btn primary" onClick={save}>Save settings</button>
+        <button className="btn danger" onClick={async () => { if (confirm('Reset all demo data to the seeded state? This wipes engagements, runs, findings and evidence.')) { await api.reseed(); location.reload(); } }}>Reset demo data</button>
+      </div>
     </>
   );
 }

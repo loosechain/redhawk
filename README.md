@@ -41,9 +41,14 @@ packages/
 
 ```bash
 npm install
-npm run seed      # populate the engine store with a demo tenant, users, engagement, findings
-npm run dev       # engine on :8787, Command Center on :5173
+npm run dev       # engine on :8787 (auto-seeds on first boot), Command Center on :5173
 ```
+
+Open **http://localhost:5173** and sign in with any seeded account (password `redhawk`) — the login
+screen offers one-click sign-in per role. `npm run seed` re-seeds a clean demo state; Admin →
+Retention & branding → **Reset demo data** does the same from the UI.
+
+**→ See [`TESTING.md`](TESTING.md) for a hands-on walkthrough of every governance flow.**
 
 Auth: local login over seeded users (no SSO/AD in this build). RBAC, dual-control, nonce replay-protection
 and step-up are **real**; the step-up "MFA" is a simulated confirm and the IdP/OIDC seam is left clean.

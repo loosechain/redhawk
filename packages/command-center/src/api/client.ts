@@ -141,6 +141,7 @@ export const api = {
   // tenant settings (branding/retention/licensing)
   settings: () => req<TenantSettings>('GET', '/settings'),
   saveSettings: (body: Partial<TenantSettings>) => req<TenantSettings>('POST', '/settings', body),
+  reseed: () => req<{ ok: boolean }>('POST', '/admin/reseed'),
 };
 
 export function streamUrl(engagement: string): string {

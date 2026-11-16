@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import type { StreamFrame } from '@redhawk/shared';
 import { store } from './store/db.js';
+import { seedStore } from './seed.js';
 import { registerRoutes } from './api/routes.js';
 import { principalFromToken } from './context.js';
 import { hasPermission } from './rtl/rbac.js';
@@ -14,6 +15,11 @@ const PORT = Number(process.env.PORT ?? 8787);
 
 async function main(): Promise<void> {
   store.load();
+  // Auto-seed on first boot so `npm run dev` works without a separate seed step.
+  if (store.get('users').length === 0) {
+    console.log('Empty store — auto-seeding demo data…');
+    seedStore();
+  }
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, genReqId: () => Math.random().toString(36).slice(2, 10) });
 
   await app.register(cors, { origin: true, credentials: true });
