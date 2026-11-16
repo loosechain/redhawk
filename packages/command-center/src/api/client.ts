@@ -2,7 +2,7 @@
 import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
   Objective, Principal, ReportComment, ReportNarrative, ReportSnapshot, RoEPolicy, RunState, Scorecard,
-  ScheduledRun, SiemConnector, SignOff, Template, TestCase, Tool, VerifyResult,
+  ScheduledRun, SiemConnector, SignOff, Template, TenantSettings, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
@@ -137,6 +137,10 @@ export const api = {
   // report narrative
   narrative: (engagement: string) => req<ReportNarrative>('GET', `/report/narrative?engagement=${engagement}`),
   saveNarrative: (engagement_id: string, body: string) => req('POST', '/report/narrative', { engagement_id, body }),
+
+  // tenant settings (branding/retention/licensing)
+  settings: () => req<TenantSettings>('GET', '/settings'),
+  saveSettings: (body: Partial<TenantSettings>) => req<TenantSettings>('POST', '/settings', body),
 };
 
 export function streamUrl(engagement: string): string {

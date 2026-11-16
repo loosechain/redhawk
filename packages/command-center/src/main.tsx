@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './theme.css';
-import { AuthProvider, AppProvider, useAuth } from './state.js';
+import { AuthProvider, AppProvider, BrandingProvider, useAuth } from './state.js';
 import { Shell } from './Shell.js';
 import { Login } from './screens/Login.js';
 import { Dashboard } from './screens/Dashboard.js';
@@ -27,6 +27,8 @@ import { Users } from './screens/admin/Users.js';
 import { ToolCatalog } from './screens/admin/ToolCatalog.js';
 import { ModelResidency } from './screens/admin/ModelResidency.js';
 import { Integrations } from './screens/admin/Integrations.js';
+import { Settings } from './screens/admin/Settings.js';
+import { Portal } from './screens/Portal.js';
 
 function Gate() {
   const { principal, loading } = useAuth();
@@ -34,7 +36,9 @@ function Gate() {
   if (!principal) return <Login />;
   return (
     <AppProvider>
+      <BrandingProvider>
       <Routes>
+        <Route path="/portal" element={<Portal />} />
         <Route element={<Shell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/portfolio" element={<Portfolio />} />
@@ -58,9 +62,11 @@ function Gate() {
           <Route path="/admin/tools" element={<ToolCatalog />} />
           <Route path="/admin/model" element={<ModelResidency />} />
           <Route path="/admin/integrations" element={<Integrations />} />
+          <Route path="/admin/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </BrandingProvider>
     </AppProvider>
   );
 }

@@ -684,6 +684,35 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  // ---- tenant settings: retention, branding, licensing --------------------
+  function settingsFor(tenantId: string): import('@redhawk/shared').TenantSettings {
+    return find('tenant_settings', (s) => s.tenant_id === tenantId)
+      ?? { tenant_id: tenantId, brand_name: 'Redhawk', accent_hex: '#d8381f', retention_days: 365, license_tier: 'standard', license_seats: 10, license_expiry: '2027-01-01' };
+  }
+
+  // Branding is readable by any authenticated principal (shell + portal use it).
+  app.get('/v1/settings', async (req, reply) => {
+    const p = auth(req, reply); if (!p) return;
+    return settingsFor(p.tenant_id);
+  });
+
+  app.post('/v1/settings', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const b = req.body as Partial<import('@redhawk/shared').TenantSettings>;
+    const existing = find('tenant_settings', (s) => s.tenant_id === p.tenant_id);
+    if (existing) update('tenant_settings', (s) => s.tenant_id === p.tenant_id, (s) => {
+      if (b.brand_name != null) s.brand_name = b.brand_name;
+      if (b.accent_hex != null) s.accent_hex = b.accent_hex;
+      if (b.retention_days != null) s.retention_days = b.retention_days;
+      if (b.license_tier != null) s.license_tier = b.license_tier;
+      if (b.license_seats != null) s.license_seats = b.license_seats;
+      if (b.license_expiry != null) s.license_expiry = b.license_expiry;
+    });
+    else insert('tenant_settings', { ...settingsFor(p.tenant_id), ...b });
+    auditAllow(p, 'admin', 'settings', `updated tenant settings (branding/retention/licensing)`);
+    return settingsFor(p.tenant_id);
+  });
+
   app.get('/v1/health', async () => ({ ok: true, demo_password: DEMO_PASSWORD, ts: now() }));
 }
 

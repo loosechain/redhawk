@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { Permission } from '@redhawk/shared';
 import { ROLES } from '@redhawk/shared';
-import { useAuth, useApp } from './state.js';
+import { useAuth, useApp, useBranding } from './state.js';
 
 interface NavItem { to: string; label: string; perm?: Permission; roles?: string[]; }
 interface NavGroup { title: string; items: NavItem[]; }
@@ -14,6 +14,7 @@ const NAV: NavGroup[] = [
     { to: '/new', label: 'New engagement', perm: 'set_obj' },
     { to: '/library', label: 'Template Library' },
     { to: '/scheduler', label: 'Scheduler' },
+    { to: '/portal', label: 'Client portal' },
   ] },
   { title: 'Engagement', items: [
     { to: '/engagement', label: 'Overview' },
@@ -37,12 +38,14 @@ const NAV: NavGroup[] = [
     { to: '/admin/integrations', label: 'Integrations', perm: 'admin' },
     { to: '/admin/tools', label: 'Tool catalog', perm: 'admin' },
     { to: '/admin/model', label: 'Model & residency', perm: 'admin' },
+    { to: '/admin/settings', label: 'Retention & branding', perm: 'admin' },
   ] },
 ];
 
 export function Shell() {
   const { principal, logout } = useAuth();
   const { engagements, current, setCurrentId } = useApp();
+  const { settings } = useBranding();
   const loc = useLocation();
   const [theme, setTheme] = useState<string>(() => localStorage.getItem('rh_theme') ?? 'auto');
 
@@ -59,8 +62,8 @@ export function Shell() {
     <div className="shell">
       <nav className="rail">
         <div className="brand">
-          <div className="m">R</div>
-          <div><b>Redhawk</b><span>Command Center</span></div>
+          <div className="m">{(settings?.brand_name ?? 'Redhawk').slice(0, 1)}</div>
+          <div><b>{settings?.brand_name ?? 'Redhawk'}</b><span>Command Center</span></div>
         </div>
         {NAV.map((g) => {
           const items = g.items.filter((i) => can(i.perm));

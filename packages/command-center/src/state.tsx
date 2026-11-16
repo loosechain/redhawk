@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Engagement, Principal } from '@redhawk/shared';
+import type { Engagement, Principal, TenantSettings } from '@redhawk/shared';
 import { api, setToken, getToken } from './api/client.js';
 
 // ---- auth ------------------------------------------------------------------
@@ -58,4 +58,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const current = engagements.find((e) => e.id === currentId);
   return <App.Provider value={{ engagements, current, setCurrentId, refreshEngagements }}>{children}</App.Provider>;
+}
+
+// ---- branding (white-label) ------------------------------------------------
+interface BrandCtx { settings: TenantSettings | null; reloadBranding: () => void; }
+const Brand = createContext<BrandCtx>(null!);
+export const useBranding = () => useContext(Brand);
+
+export function BrandingProvider({ children }: { children: ReactNode }) {
+  const { principal } = useAuth();
+  const [settings, setSettings] = useState<TenantSettings | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!principal) return;
+    api.settings().then((s) => {
+      setSettings(s);
+      // Apply the brand accent live. Semantic state colours are never rebranded.
+      if (s.accent_hex) document.documentElement.style.setProperty('--accent', s.accent_hex);
+      if (s.brand_name) document.title = `${s.brand_name} · Command Center`;
+    }).catch(() => {});
+  }, [principal, tick]);
+
+  return <Brand.Provider value={{ settings, reloadBranding: () => setTick((t) => t + 1) }}>{children}</Brand.Provider>;
 }

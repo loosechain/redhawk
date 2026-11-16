@@ -161,6 +161,10 @@ function seed(): void {
   store.set('roe_policies', [roeA, roeB]);
   store.set('signoffs', signoffs);
   store.set('templates', templates);
+  store.set('tenant_settings', [{
+    tenant_id: TENANT, brand_name: 'Acme Bank Red-Team', accent_hex: '#d8381f',
+    retention_days: 365, license_tier: 'sovereign', license_seats: 25, license_expiry: '2027-03-31',
+  }]);
   store.flush();
   // eslint-disable-next-line no-console
   console.log('Seeded: tenant Acme Bank, 6 users (password "redhawk"), 2 engagements, 10 tools, 2 providers.');

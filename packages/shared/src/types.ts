@@ -16,6 +16,16 @@ export interface Tenant {
   residency_floor: string; // e.g. "in-region" — a session may only tighten this
 }
 
+export interface TenantSettings {
+  tenant_id: ID;
+  brand_name: string; // white-label display name
+  accent_hex: string; // brand accent colour (semantic state colours are never rebranded)
+  retention_days: number; // evidence/audit retention/purge policy
+  license_tier: 'standard' | 'enterprise' | 'sovereign';
+  license_seats: number;
+  license_expiry: string; // YYYY-MM-DD
+}
+
 export interface User {
   id: ID;
   tenant_id: ID;
