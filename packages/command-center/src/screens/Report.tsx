@@ -13,11 +13,20 @@ export function Report() {
     ? Promise.all([api.reportOffence(current.id), api.scorecard(current.id), api.testcases(current.id)])
     : Promise.resolve(null), [current?.id]);
   const comments = useAsync(() => current ? api.reportComments(current.id) : Promise.resolve([]), [current?.id]);
+  const snaps = useAsync(() => current ? api.snapshots(current.id) : Promise.resolve([]), [current?.id]);
+  const [cmpA, setCmpA] = useState<number | null>(null);
+  const [cmpB, setCmpB] = useState<number | null>(null);
   if (!current) return <Empty>Select an engagement.</Empty>;
   if (loading) return <Loading />;
   const [report, score, testcases] = data!;
   const canGen = principal?.permissions.includes('run') || principal?.role === 'lead' || principal?.role === 'operator';
   const canComment = principal?.role === 'lead';
+
+  const lock = async () => { await api.lockSnapshot(current.id, `${new Date().toLocaleDateString()} review`); snaps.reload(); };
+  const snapList = snaps.data ?? [];
+  const sA = snapList.find((s) => s.version === cmpA);
+  const sB = snapList.find((s) => s.version === cmpB);
+  const delta = (a?: number, b?: number) => (a == null || b == null) ? '—' : (b - a > 0 ? `+${b - a}` : `${b - a}`);
 
   const addComment = async () => { if (!comment.trim()) return; await api.addComment(current.id, section, comment); setComment(''); comments.reload(); };
   const toggleResolve = async (id: string) => { await api.resolveComment(id); comments.reload(); };
@@ -58,6 +67,52 @@ export function Report() {
           </tbody>
         </table>
       </Card>
+      <Card title="Versioned snapshots" right={canGen ? <button className="btn" onClick={lock}>Lock snapshot</button> : undefined}>
+        <p className="muted" style={{ marginBottom: 10 }}>A snapshot freezes the derived metrics and the evidence manifest at a point in time, so successive reviews can be compared. Narrative stays editable; metrics and the RoE attestation are locked.</p>
+        {!snapList.length && <span className="muted">No snapshots yet. Lock one to capture the current state.</span>}
+        {snapList.length > 0 && (
+          <table className="tbl">
+            <thead><tr><th>Version</th><th>Captured</th><th>By</th><th>Findings (C/H)</th><th>Prev/Det/Miss</th><th>MTTD</th><th>Manifest</th></tr></thead>
+            <tbody>
+              {snapList.map((s) => (
+                <tr key={s.id}>
+                  <td><b>v{s.version}</b></td>
+                  <td className="muted">{new Date(s.created_at).toLocaleString()}</td>
+                  <td>{s.created_by}</td>
+                  <td className="mono">{s.totals.findings} ({s.totals.critical}/{s.totals.high})</td>
+                  <td className="mono">{s.detection.prevented}/{s.detection.detected}/{s.detection.missed}</td>
+                  <td className="mono">{s.detection.mttd_seconds ?? '—'}s</td>
+                  <td className="mono" style={{ fontSize: 10 }}>{s.manifest_hash.slice(0, 10)}…</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {snapList.length >= 2 && (
+          <div style={{ marginTop: 14 }}>
+            <div className="rowflex" style={{ gap: 8, marginBottom: 10 }}>
+              <span className="muted">Compare</span>
+              <select className="sel" value={cmpA ?? ''} onChange={(e) => setCmpA(Number(e.target.value) || null)}><option value="">base…</option>{snapList.map((s) => <option key={s.id} value={s.version}>v{s.version}</option>)}</select>
+              <span className="muted">→</span>
+              <select className="sel" value={cmpB ?? ''} onChange={(e) => setCmpB(Number(e.target.value) || null)}><option value="">target…</option>{snapList.map((s) => <option key={s.id} value={s.version}>v{s.version}</option>)}</select>
+            </div>
+            {sA && sB && (
+              <table className="tbl">
+                <thead><tr><th>Metric</th><th>v{sA.version}</th><th>v{sB.version}</th><th>Δ</th></tr></thead>
+                <tbody>
+                  <tr><td>Findings</td><td>{sA.totals.findings}</td><td>{sB.totals.findings}</td><td>{delta(sA.totals.findings, sB.totals.findings)}</td></tr>
+                  <tr><td>Critical</td><td>{sA.totals.critical}</td><td>{sB.totals.critical}</td><td>{delta(sA.totals.critical, sB.totals.critical)}</td></tr>
+                  <tr><td>Detected</td><td>{sA.detection.detected}</td><td>{sB.detection.detected}</td><td>{delta(sA.detection.detected, sB.detection.detected)}</td></tr>
+                  <tr><td>Missed</td><td>{sA.detection.missed}</td><td>{sB.detection.missed}</td><td>{delta(sA.detection.missed, sB.detection.missed)}</td></tr>
+                  <tr><td>MTTD (s)</td><td>{sA.detection.mttd_seconds ?? '—'}</td><td>{sB.detection.mttd_seconds ?? '—'}</td><td>{delta(sA.detection.mttd_seconds ?? undefined, sB.detection.mttd_seconds ?? undefined)}</td></tr>
+                  <tr><td>Manifest changed</td><td colSpan={2} className="mono" style={{ fontSize: 11 }}>{sA.manifest_hash === sB.manifest_hash ? 'unchanged' : 'evidence changed'}</td><td>{sA.manifest_hash === sB.manifest_hash ? '=' : '≠'}</td></tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </Card>
+
       <Card title="QA workflow — comments">
         {canComment && (
           <div className="rowflex" style={{ marginBottom: 12, gap: 6 }}>

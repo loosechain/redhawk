@@ -1,7 +1,7 @@
 // Typed Engine API client. The CC only knows the API's endpoints, never engine internals.
 import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
-  Objective, Principal, ReportComment, RoEPolicy, RunState, Scorecard, SignOff, TestCase, Tool, VerifyResult,
+  Objective, Principal, ReportComment, ReportSnapshot, RoEPolicy, RunState, Scorecard, SiemConnector, SignOff, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
@@ -108,6 +108,16 @@ export const api = {
   // admin
   adminUsers: () => req<(Principal & { status: string })[]>('GET', '/admin/users'),
   setRole: (id: string, role: string) => req('POST', `/admin/users/${id}/role`, { role }),
+
+  // SIEM connectors (CC-side detection integration)
+  siemConnectors: () => req<SiemConnector[]>('GET', '/integrations/siem'),
+  saveSiem: (body: Partial<SiemConnector> & { kind?: string }) => req<SiemConnector>('POST', '/integrations/siem', body),
+  testSiem: (id: string) => req<SiemConnector>('POST', `/integrations/siem/${id}/test`),
+  enableSiem: (id: string, engagement_id: string, enabled: boolean) => req<SiemConnector>('POST', `/integrations/siem/${id}/enable`, { engagement_id, enabled }),
+
+  // report snapshots
+  snapshots: (engagement: string) => req<ReportSnapshot[]>('GET', `/report/snapshots?engagement=${engagement}`),
+  lockSnapshot: (engagement_id: string, note?: string) => req<ReportSnapshot>('POST', '/report/snapshots', { engagement_id, note }),
 };
 
 export function streamUrl(engagement: string): string {

@@ -363,6 +363,30 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return row;
   });
 
+  // Report versioned snapshots + compare. Lock an immutable snapshot of the current state.
+  app.get('/v1/report/snapshots', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const eng = q(req, 'engagement');
+    return filter('report_snapshots', (s) => s.engagement_id === eng).sort((a, b) => b.version - a.version);
+  });
+
+  app.post('/v1/report/snapshots', async (req, reply) => {
+    const p = guard(req, reply, 'run'); if (!p) return; // generate/export = Lead + Operator
+    const b = req.body as { engagement_id?: string; note?: string };
+    const eng = b.engagement_id ?? '';
+    const rep = offenceReport(eng);
+    const sc = correlate(eng);
+    const version = filter('report_snapshots', (s) => s.engagement_id === eng).length + 1;
+    const snap = insert('report_snapshots', {
+      id: nanoid(10), engagement_id: eng, version, created_at: now(), created_by: p.display_name,
+      totals: rep.totals,
+      detection: { prevented: sc.prevented, detected: sc.detected, missed: sc.missed, mttd_seconds: sc.mttd_seconds, response_seconds: sc.response_seconds },
+      manifest_hash: rep.manifest_hash, note: b.note,
+    });
+    auditAllow(p, 'admin', 'report_snapshot', `locked report snapshot v${version}`, { engagement_id: eng, resource_id: snap.id });
+    return snap;
+  });
+
   app.post('/v1/report/comments/:id/resolve', async (req, reply) => {
     const p = guard(req, reply, 'read_report'); if (!p) return;
     if (p.role !== 'lead') return reply.code(403).send({ error: 'QA comment resolve is Lead only', code: 'rbac_denied', request_id: reqId(req) });
@@ -473,6 +497,59 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     else insert('detection_annotations', row);
     auditEvent(p, 'detection', 'annotation', `annotated ${aid}${body.response_action ? ` · response: ${body.response_action}` : ''}`, { engagement_id: find('actions', (x) => x.id === aid)?.engagement_id });
     return row;
+  });
+
+  // SIEM/EDR connectors — integrated at Admin, enabled per engagement (two-level).
+  app.get('/v1/integrations/siem', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    return filter('siem_connectors', (c) => c.tenant_id === p.tenant_id);
+  });
+
+  app.post('/v1/integrations/siem', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const b = req.body as { id?: string; kind?: string; name?: string; endpoint?: string; index_query?: string; field_map?: string; mode?: 'push' | 'pull' };
+    if (b.id) {
+      const row = update('siem_connectors', (c) => c.id === b.id, (c) => {
+        if (b.name) c.name = b.name;
+        if (b.endpoint) c.endpoint = b.endpoint;
+        if (b.index_query != null) c.index_query = b.index_query;
+        if (b.field_map != null) c.field_map = b.field_map;
+        if (b.mode) c.mode = b.mode;
+        c.status = 'untested';
+      });
+      auditEvent(p, 'detection', 'siem_connector', `updated connector ${row?.name}`, { resource_id: b.id });
+      return row;
+    }
+    const row = insert('siem_connectors', {
+      id: nanoid(10), tenant_id: p.tenant_id, kind: (b.kind as import('@redhawk/shared').SiemKind) ?? 'Splunk',
+      name: b.name ?? 'New connector', endpoint: b.endpoint ?? '', credential_ref: `secret://siem/${nanoid(6)}`,
+      index_query: b.index_query ?? '', field_map: b.field_map ?? '', mode: b.mode ?? 'push',
+      status: 'untested', enabled_engagements: [],
+    });
+    auditEvent(p, 'detection', 'siem_connector', `integrated connector ${row.name} (${row.kind})`, { resource_id: row.id });
+    return row;
+  });
+
+  app.post('/v1/integrations/siem/:id/test', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const id = (req.params as { id: string }).id;
+    const row = update('siem_connectors', (c) => c.id === id, (c) => { c.status = c.endpoint ? 'configured' : 'error'; c.last_tested_at = now(); });
+    auditEvent(p, 'detection', 'siem_connector', `tested connector ${row?.name}: ${row?.status}`, { resource_id: id });
+    return row ?? { ok: false };
+  });
+
+  app.post('/v1/integrations/siem/:id/enable', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const id = (req.params as { id: string }).id;
+    const b = req.body as { engagement_id?: string; enabled?: boolean };
+    const row = update('siem_connectors', (c) => c.id === id, (c) => {
+      const eng = b.engagement_id ?? '';
+      const on = c.enabled_engagements.includes(eng);
+      if (b.enabled && !on) c.enabled_engagements.push(eng);
+      if (!b.enabled && on) c.enabled_engagements = c.enabled_engagements.filter((e) => e !== eng);
+    });
+    auditEvent(p, 'detection', 'siem_connector', `${b.enabled ? 'enabled' : 'disabled'} connector ${row?.name} for ${b.engagement_id}`, { engagement_id: b.engagement_id, resource_id: id });
+    return row ?? { ok: false };
   });
 
   app.post('/v1/ingest/siem', async (req, reply) => {

@@ -358,6 +358,35 @@ export interface DetectionAnnotation {
   analyst_id: ID;
 }
 
+export type SiemKind = 'Splunk' | 'Microsoft Sentinel' | 'Elastic' | 'CrowdStrike' | 'QRadar' | 'Webhook';
+
+export interface SiemConnector {
+  id: ID;
+  tenant_id: ID;
+  kind: SiemKind;
+  name: string;
+  endpoint: string;
+  credential_ref: string; // secret-manager handle, never inline
+  index_query: string; // index/query/field map
+  field_map: string;
+  mode: 'push' | 'pull';
+  status: 'configured' | 'untested' | 'error';
+  last_tested_at?: ISO;
+  enabled_engagements: ID[]; // two-level: integrated at admin, enabled per engagement
+}
+
+export interface ReportSnapshot {
+  id: ID;
+  engagement_id: ID;
+  version: number;
+  created_at: ISO;
+  created_by: string;
+  totals: { findings: number; critical: number; high: number };
+  detection: { prevented: number; detected: number; missed: number; mttd_seconds: number | null; response_seconds: number | null };
+  manifest_hash: string;
+  note?: string;
+}
+
 export interface ReportComment {
   id: ID;
   engagement_id: ID;

@@ -36,6 +36,8 @@ export function EngagementDashboard() {
         actions={<StatusBadge status={current.status} />}
         sub={`${current.name} — ${current.summary ?? current.client}. Role-emphasised at-a-glance view for ${principal!.role}.`} />
 
+      <LifecycleStrip status={current.status} />
+
       <div className="grid c4" style={{ marginBottom: 16 }}>
         <div className="tile"><div className="k">Mission</div><div className="v" style={{ fontSize: 15 }}>{current.adversary_profile?.name ? `Emulate ${current.adversary_profile.name}` : current.methodology}</div></div>
         <div className="tile"><div className="k">Detection rate</div><div className="v">{detRate}<small>%</small></div></div>
@@ -98,6 +100,38 @@ export function EngagementDashboard() {
         </Card>
       </div>
     </>
+  );
+}
+
+const LIFECYCLE: { key: string; label: string }[] = [
+  { key: 'draft', label: 'Draft' },
+  { key: 'scoping', label: 'Scoping' },
+  { key: 'roe_pending', label: 'RoE sign-off' },
+  { key: 'armed', label: 'Armed' },
+  { key: 'running', label: 'Running' },
+  { key: 'review', label: 'Review' },
+  { key: 'reporting', label: 'Report' },
+  { key: 'retest', label: 'Retest' },
+  { key: 'closed', label: 'Closed' },
+];
+
+function LifecycleStrip({ status }: { status: string }) {
+  // paused/halted collapse onto running for the strip.
+  const norm = status === 'paused' || status === 'halted' ? 'running' : status;
+  const curIdx = LIFECYCLE.findIndex((s) => s.key === norm);
+  return (
+    <div className="card" style={{ display: 'flex', gap: 4, marginBottom: 16, padding: 8, overflowX: 'auto' }}>
+      {LIFECYCLE.map((s, i) => {
+        const done = i < curIdx, cur = i === curIdx;
+        return (
+          <div key={s.key} style={{ flex: '1 0 auto', minWidth: 78, textAlign: 'center', padding: '8px 6px', borderRadius: 8, fontSize: 11.5, fontWeight: 600,
+            background: cur ? 'var(--accent-soft)' : 'transparent', color: cur ? 'var(--accent)' : done ? 'var(--good)' : 'var(--fg-3)' }}>
+            <div style={{ fontSize: 14 }}>{done ? '✓' : cur ? '●' : '○'}</div>
+            {s.label}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
