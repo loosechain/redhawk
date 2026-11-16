@@ -1,7 +1,7 @@
 // Typed Engine API client. The CC only knows the API's endpoints, never engine internals.
 import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
-  Objective, Principal, ReportComment, ReportSnapshot, RoEPolicy, RunState, Scorecard, SiemConnector, SignOff, TestCase, Tool, VerifyResult,
+  Objective, Principal, ReportComment, ReportSnapshot, RoEPolicy, RunState, Scorecard, SiemConnector, SignOff, Template, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
@@ -118,6 +118,14 @@ export const api = {
   // report snapshots
   snapshots: (engagement: string) => req<ReportSnapshot[]>('GET', `/report/snapshots?engagement=${engagement}`),
   lockSnapshot: (engagement_id: string, note?: string) => req<ReportSnapshot>('POST', '/report/snapshots', { engagement_id, note }),
+
+  // templates (library)
+  templates: (kind?: string) => req<Template[]>('GET', `/templates${kind ? `?kind=${kind}` : ''}`),
+  saveTemplate: (body: { kind: string; name: string; description: string; payload: Record<string, unknown> }) => req<Template>('POST', '/templates', body),
+
+  // model admin
+  setModelPolicy: (residency_floor: string) => req('POST', '/model/policy', { residency_floor }),
+  setProviderStatus: (id: string, status: string) => req('POST', `/model/providers/${id}/status`, { status }),
 };
 
 export function streamUrl(engagement: string): string {

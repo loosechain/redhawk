@@ -358,6 +358,18 @@ export interface DetectionAnnotation {
   analyst_id: ID;
 }
 
+export interface Template {
+  id: ID;
+  tenant_id: ID;
+  kind: 'scope' | 'objectives' | 'report';
+  name: string;
+  description: string;
+  // scope: { scope, technique_allow, technique_deny, windows, enabled_tools }
+  // objectives: { objectives: {title, success_criteria}[] }
+  // report: { sections: string[] }
+  payload: Record<string, unknown>;
+}
+
 export type SiemKind = 'Splunk' | 'Microsoft Sentinel' | 'Elastic' | 'CrowdStrike' | 'QRadar' | 'Webhook';
 
 export interface SiemConnector {

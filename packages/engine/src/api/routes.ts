@@ -436,6 +436,34 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return modelProviders();
   });
 
+  app.post('/v1/model/providers/:id/status', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const id = (req.params as { id: string }).id;
+    const b = req.body as { status?: 'up' | 'degraded' | 'down' };
+    const row = update('model_providers', (m) => m.id === id, (m) => { if (b.status) m.status = b.status; });
+    if (row) auditAllow(p, 'model', 'provider', `provider ${row.name} → ${b.status}`, { resource_id: id });
+    return row ?? { ok: false };
+  });
+
+  // ---- templates (library) -------------------------------------------------
+  app.get('/v1/templates', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const rows = filter('templates', (t) => t.tenant_id === p.tenant_id);
+    const kind = q(req, 'kind');
+    return kind ? rows.filter((t) => t.kind === kind) : rows;
+  });
+
+  app.post('/v1/templates', async (req, reply) => {
+    const p = guard(req, reply, 'set_obj'); if (!p) return;
+    const b = req.body as { kind?: 'scope' | 'objectives' | 'report'; name?: string; description?: string; payload?: Record<string, unknown> };
+    const row = insert('templates', {
+      id: nanoid(10), tenant_id: p.tenant_id, kind: b.kind ?? 'scope',
+      name: b.name ?? 'New template', description: b.description ?? '', payload: b.payload ?? {},
+    });
+    auditAllow(p, 'admin', 'template', `saved ${row.kind} template ${row.name}`, { resource_id: row.id });
+    return row;
+  });
+
   // ---- tools (M9) ----------------------------------------------------------
   app.post('/v1/tools/list', async (req, reply) => {
     const p = auth(req, reply); if (!p) return;

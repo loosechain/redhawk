@@ -12,6 +12,8 @@ import { EngagementDashboard } from './screens/EngagementDashboard.js';
 import { ScopeRoE } from './screens/ScopeRoE.js';
 import { Objectives } from './screens/Objectives.js';
 import { LiveRun } from './screens/LiveRun.js';
+import { Console } from './screens/Console.js';
+import { Library } from './screens/Library.js';
 import { Findings } from './screens/Findings.js';
 import { Scorecard } from './screens/Scorecard.js';
 import { TestCases } from './screens/TestCases.js';
@@ -40,6 +42,8 @@ function Gate() {
           <Route path="/roe" element={<ScopeRoE />} />
           <Route path="/objectives" element={<Objectives />} />
           <Route path="/run" element={<LiveRun />} />
+          <Route path="/console" element={<Console />} />
+          <Route path="/library" element={<Library />} />
           <Route path="/findings" element={<Findings />} />
           <Route path="/scorecard" element={<Scorecard />} />
           <Route path="/testcases" element={<TestCases />} />

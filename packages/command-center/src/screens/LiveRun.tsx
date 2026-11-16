@@ -63,6 +63,7 @@ export function LiveRun() {
     <>
       <PageHeader title="Live Run" source="WS /run/stream · GET /run/actions · POST /deconflict/halt"
         actions={<>
+          {canRun && <a className="btn ghost" href="/console">Full console ↗</a>}
           {canRun && <button className="btn primary" onClick={() => control('start')} disabled={state?.phase === 'running'}>Start</button>}
           {canRun && <button className="btn" onClick={() => control('pause')}>Pause</button>}
           {canRun && <button className="btn" onClick={() => control('stop')}>Stop</button>}

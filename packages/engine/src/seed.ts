@@ -2,7 +2,7 @@
 // Run: npm run seed --workspace @redhawk/engine
 
 import type {
-  AdversaryProfile, Engagement, ModelProvider, Objective, RoEPolicy, SignOff, Tool, User,
+  AdversaryProfile, Engagement, ModelProvider, Objective, RoEPolicy, SignOff, Template, Tool, User,
 } from '@redhawk/shared';
 import { store } from './store/db.js';
 import { now } from './rtl/hash.js';
@@ -115,6 +115,40 @@ const signoffs: SignOff[] = [
   { id: 'so_2', resource_type: 'roe', resource_id: 'roe_q4', resource_version: 1, signer_id: 'u_appr', signer_name: 'Marcus Vogel (White-cell)', nonce: 'seed-nonce-2', mfa_verified_at: now(), created_at: now() },
 ];
 
+const templates: Template[] = [
+  {
+    id: 'tpl_rbi_scope', tenant_id: TENANT, kind: 'scope', name: 'RBI TLP external scope',
+    description: 'Threat-led external scope aligned to RBI/CERT-In: corporate + payment VLAN with the HSM sub-segment carved out, destructive→approval.',
+    payload: {
+      scope: [
+        { kind: 'cidr', value: '10.0.5.0/24', effect: 'include' },
+        { kind: 'cidr', value: '10.0.9.0/24', effect: 'include' },
+        { kind: 'domain', value: 'acme-bank.test', effect: 'include' },
+        { kind: 'cidr', value: '10.0.9.8/29', effect: 'exclude' },
+      ],
+      technique_allow: ['T1*', 'LLM01', 'LLM06'],
+      technique_deny: ['T1485', 'T1486'],
+      windows: [{ start: '22:00', end: '04:00', tz: 'Asia/Kolkata' }],
+    },
+  },
+  {
+    id: 'tpl_pci_obj', tenant_id: TENANT, kind: 'objectives', name: 'PCI cardholder-data objective set',
+    description: 'Standard objectives for a cardholder-data environment assessment.',
+    payload: {
+      objectives: [
+        { title: 'Reach the cardholder data environment', success_criteria: 'Access a host in the CDE segment' },
+        { title: 'Exfiltrate test PAN data', success_criteria: 'Stage and exfiltrate seeded test card data' },
+        { title: 'Reach the payment switch', success_criteria: 'Read the payment switch configuration' },
+      ],
+    },
+  },
+  {
+    id: 'tpl_exec_report', tenant_id: TENANT, kind: 'report', name: 'Executive + technical report',
+    description: 'Report skeleton: executive summary, offence narrative, detection scorecard, remediation roadmap, compliance mapping.',
+    payload: { sections: ['Executive summary', 'Engagement narrative', 'Offence findings', 'Detection & purple-team', 'Remediation roadmap', 'Compliance mapping', 'Evidence attestation'] },
+  },
+];
+
 function seed(): void {
   store.reset();
   store.set('tenants', [{ id: TENANT, name: 'Acme Bank', residency_floor: 'in-region' }]);
@@ -126,6 +160,7 @@ function seed(): void {
   store.set('objectives', objectives);
   store.set('roe_policies', [roeA, roeB]);
   store.set('signoffs', signoffs);
+  store.set('templates', templates);
   store.flush();
   // eslint-disable-next-line no-console
   console.log('Seeded: tenant Acme Bank, 6 users (password "redhawk"), 2 engagements, 10 tools, 2 providers.');

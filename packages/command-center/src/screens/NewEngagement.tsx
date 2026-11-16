@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { ScopeRule, Tool } from '@redhawk/shared';
 import { useApp } from '../state.js';
 import { api } from '../api/client.js';
@@ -26,6 +26,30 @@ export function NewEngagement() {
   const [objs, setObjs] = useState<ObjDraft[]>([{ title: '', success_criteria: '' }]);
   const [adv, setAdv] = useState({ name: '', hypothesis: '' });
   const [enabled, setEnabled] = useState<string[]>([]);
+  const [applied, setApplied] = useState('');
+  const [params] = useSearchParams();
+
+  // Apply a template from the Library (?template=id): pre-fills scope or objectives.
+  useEffect(() => {
+    const id = params.get('template');
+    if (!id) return;
+    api.templates().then((tpls) => {
+      const t = tpls.find((x) => x.id === id);
+      if (!t) return;
+      if (t.kind === 'scope') {
+        const pl = t.payload as { scope?: ScopeRule[]; technique_allow?: string[]; technique_deny?: string[]; windows?: { start: string; end: string; tz: string }[] };
+        if (pl.scope) setScope(pl.scope);
+        if (pl.technique_allow) setTechAllow(pl.technique_allow.join(', '));
+        if (pl.technique_deny) setTechDeny(pl.technique_deny.join(', '));
+        if (pl.windows?.[0]) setWindow(pl.windows[0]);
+      } else if (t.kind === 'objectives') {
+        const pl = t.payload as { objectives?: ObjDraft[] };
+        if (pl.objectives) setObjs(pl.objectives);
+      }
+      setApplied(t.name);
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const integrated = (tools ?? []).filter((t: Tool) => t.integrated);
   const addRule = () => setScope([...scope, { kind: 'cidr', value: '', effect: 'include' }]);
@@ -72,6 +96,7 @@ export function NewEngagement() {
         ))}
       </div>
 
+      {applied && <div className="card" style={{ marginBottom: 14, borderColor: 'var(--teal)' }}>Applied template: <b>{applied}</b>. Review and adjust before creating.</div>}
       {err && <div className="card" style={{ marginBottom: 14, borderColor: 'var(--crit)', color: 'var(--crit)' }}>{err}</div>}
 
       {step === 0 && (
