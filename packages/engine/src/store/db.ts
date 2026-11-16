@@ -10,7 +10,7 @@ import type {
   Action, AuditEntry, Engagement, Evidence, Finding, ModelCall, Objective,
   RoEPolicy, RunState, SignOff, TestCase, Tool, User, Tenant, ModelProvider,
   DetectionSignal, DetectionAnnotation, AdversaryProfile, ReportComment,
-  SiemConnector, ReportSnapshot, Template,
+  SiemConnector, ReportSnapshot, Template, ScheduledRun, ReportNarrative,
 } from '@redhawk/shared';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,8 @@ export interface Collections {
   siem_connectors: SiemConnector[];
   report_snapshots: ReportSnapshot[];
   templates: Template[];
+  scheduled_runs: ScheduledRun[];
+  report_narratives: ReportNarrative[];
 }
 
 function empty(): Collections {
@@ -50,6 +52,7 @@ function empty(): Collections {
     evidence: [], testcases: [], audit: [], model_calls: [], model_providers: [],
     tools: [], detection_signals: [], detection_annotations: [], report_comments: [],
     siem_connectors: [], report_snapshots: [], templates: [],
+    scheduled_runs: [], report_narratives: [],
   };
 }
 

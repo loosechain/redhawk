@@ -13,6 +13,7 @@ const NAV: NavGroup[] = [
     { to: '/portfolio', label: 'Portfolio' },
     { to: '/new', label: 'New engagement', perm: 'set_obj' },
     { to: '/library', label: 'Template Library' },
+    { to: '/scheduler', label: 'Scheduler' },
   ] },
   { title: 'Engagement', items: [
     { to: '/engagement', label: 'Overview' },

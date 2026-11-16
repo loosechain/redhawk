@@ -14,6 +14,9 @@ export function Report() {
     : Promise.resolve(null), [current?.id]);
   const comments = useAsync(() => current ? api.reportComments(current.id) : Promise.resolve([]), [current?.id]);
   const snaps = useAsync(() => current ? api.snapshots(current.id) : Promise.resolve([]), [current?.id]);
+  const narrative = useAsync(() => current ? api.narrative(current.id) : Promise.resolve(null), [current?.id]);
+  const [narrText, setNarrText] = useState<string | null>(null);
+  const [narrSaved, setNarrSaved] = useState(false);
   const [cmpA, setCmpA] = useState<number | null>(null);
   const [cmpB, setCmpB] = useState<number | null>(null);
   if (!current) return <Empty>Select an engagement.</Empty>;
@@ -23,6 +26,8 @@ export function Report() {
   const canComment = principal?.role === 'lead';
 
   const lock = async () => { await api.lockSnapshot(current.id, `${new Date().toLocaleDateString()} review`); snaps.reload(); };
+  const narrVal = narrText ?? narrative.data?.body ?? '';
+  const saveNarrative = async () => { await api.saveNarrative(current.id, narrVal); setNarrSaved(true); setTimeout(() => setNarrSaved(false), 2000); };
   const snapList = snaps.data ?? [];
   const sA = snapList.find((s) => s.version === cmpA);
   const sB = snapList.find((s) => s.version === cmpB);
@@ -32,7 +37,7 @@ export function Report() {
   const toggleResolve = async (id: string) => { await api.resolveComment(id); comments.reload(); };
 
   const exportReport = () => {
-    const html = buildReportHtml(current.name, current.client, report!, score!, testcases!);
+    const html = buildReportHtml(current.name, current.client, report!, score!, testcases!, narrVal);
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -52,6 +57,14 @@ export function Report() {
         <div className="tile"><div className="k">MTTD</div><div className="v">{score?.mttd_seconds ?? '—'}<small>s</small></div></div>
         <div className="tile"><div className="k">Manifest</div><div className="v mono" style={{ fontSize: 12 }}>{report?.manifest_hash.slice(0, 12)}…</div></div>
       </div>
+      <Card title="Engagement narrative (editable)" right={narrSaved ? <span className="badge b-run">saved</span> : narrative.data?.updated_by ? <span className="muted" style={{ fontSize: 11 }}>last edited by {narrative.data.updated_by}</span> : undefined}>
+        {canGen
+          ? <textarea style={{ width: '100%', minHeight: 110, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, padding: 11, color: 'var(--fg)', fontFamily: 'inherit', fontSize: 13 }}
+              value={narrVal} onChange={(e) => setNarrText(e.target.value)} placeholder="Write the engagement narrative — context, approach, and headline outcomes. Metrics and the RoE attestation are derived and locked; only the narrative is editable." />
+          : <p className="muted">{narrVal || 'No narrative yet.'}</p>}
+        {canGen && <div className="rowflex" style={{ marginTop: 10 }}><button className="btn primary" onClick={saveNarrative}>Save narrative</button></div>}
+      </Card>
+
       <Card title="Offence — findings (deterministic, UTC-stamped)">
         <table className="tbl">
           <thead><tr><th>Severity</th><th>Finding</th><th>Asset</th><th>Detection</th><th>Compliance</th></tr></thead>
@@ -155,7 +168,7 @@ export function Report() {
 
 function esc(s: string): string { return s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)); }
 
-function buildReportHtml(name: string, client: string, report: { generated_at: string; manifest_hash: string; findings: Finding[]; totals: { findings: number; critical: number; high: number } }, score: Scorecard, testcases: TestCase[]): string {
+function buildReportHtml(name: string, client: string, report: { generated_at: string; manifest_hash: string; findings: Finding[]; totals: { findings: number; critical: number; high: number } }, score: Scorecard, testcases: TestCase[], narrative: string): string {
   const row = (f: Finding) => `<tr><td class="s-${f.severity}">${f.severity}</td><td><b>${esc(f.title)}</b><br><small>${esc(f.category)} · ${esc(f.asset)}</small></td><td>${esc(f.business_impact)}</td><td>${esc(f.recommendation)}</td><td>${f.compliance_tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ')}</td><td>${f.detection_outcome}</td></tr>`;
   const tc = (t: TestCase) => `<tr><td class="r-${t.result}">${t.result}</td><td>${esc(t.control)}</td><td>${esc(t.technique)}</td><td>${t.repro_steps.map(esc).join(' → ')}</td></tr>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Redhawk Report — ${esc(name)}</title>
@@ -180,7 +193,8 @@ th,td{border:1px solid #dadee3;padding:7px 9px;text-align:left;vertical-align:to
 <div class="tile"><div class="k">MTTD</div><div class="v">${score.mttd_seconds ?? '—'}s</div></div>
 <div class="tile"><div class="k">Response</div><div class="v">${score.response_seconds ?? '—'}s</div></div>
 </div>
-<h2>1. Offence — findings</h2>
+${narrative.trim() ? `<h2>1. Engagement narrative</h2><p>${esc(narrative).replace(/\n/g, '<br>')}</p>` : ''}
+<h2>${narrative.trim() ? '2' : '1'}. Offence — findings</h2>
 <table><thead><tr><th>Severity</th><th>Finding</th><th>Business impact</th><th>Recommendation</th><th>Compliance</th><th>Detection</th></tr></thead><tbody>${report.findings.map(row).join('')}</tbody></table>
 <h2>2. Detection — purple-team</h2>
 <p>Prevented ${score.prevented} · Detected ${score.detected} · Missed ${score.missed}. Mean time to detect ${score.mttd_seconds ?? '—'}s; mean response time ${score.response_seconds ?? '—'}s.</p>

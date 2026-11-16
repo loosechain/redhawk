@@ -1,7 +1,8 @@
 // Typed Engine API client. The CC only knows the API's endpoints, never engine internals.
 import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
-  Objective, Principal, ReportComment, ReportSnapshot, RoEPolicy, RunState, Scorecard, SiemConnector, SignOff, Template, TestCase, Tool, VerifyResult,
+  Objective, Principal, ReportComment, ReportNarrative, ReportSnapshot, RoEPolicy, RunState, Scorecard,
+  ScheduledRun, SiemConnector, SignOff, Template, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
@@ -126,6 +127,16 @@ export const api = {
   // model admin
   setModelPolicy: (residency_floor: string) => req('POST', '/model/policy', { residency_floor }),
   setProviderStatus: (id: string, status: string) => req('POST', `/model/providers/${id}/status`, { status }),
+
+  // scheduler
+  schedule: (engagement?: string) => req<ScheduledRun[]>('GET', `/schedule${engagement ? `?engagement=${engagement}` : ''}`),
+  addSchedule: (body: Partial<ScheduledRun> & { engagement_id: string }) => req<ScheduledRun>('POST', '/schedule', body),
+  toggleSchedule: (id: string) => req<ScheduledRun>('POST', `/schedule/${id}/toggle`),
+  runScheduleNow: (id: string) => req<{ ok: boolean }>('POST', `/schedule/${id}/run-now`),
+
+  // report narrative
+  narrative: (engagement: string) => req<ReportNarrative>('GET', `/report/narrative?engagement=${engagement}`),
+  saveNarrative: (engagement_id: string, body: string) => req('POST', '/report/narrative', { engagement_id, body }),
 };
 
 export function streamUrl(engagement: string): string {

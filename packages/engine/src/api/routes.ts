@@ -603,6 +603,87 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return u;
   });
 
+  // ---- scheduler -----------------------------------------------------------
+  // Scheduled runs execute under a bounded, non-interactive scheduler service principal
+  // (run + set_obj only, never sign_roe/approve) and ALWAYS require a pre-signed, frozen
+  // dual-control RoE — a scheduled run can never arm its own scope.
+  function schedulerPrincipal(tenantId: string): Principal {
+    return { user_id: 'svc_scheduler', tenant_id: tenantId, email: 'scheduler@service.local', display_name: 'Scheduler (service principal)', role: 'operator', permissions: ['run', 'set_obj'] };
+  }
+
+  function nextRunAt(s: { start_date: string; time: string }): string {
+    const dt = new Date(`${s.start_date}T${s.time || '00:00'}:00`);
+    return isNaN(dt.getTime()) ? now() : dt.toISOString();
+  }
+
+  app.get('/v1/schedule', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const eng = q(req, 'engagement');
+    return filter('scheduled_runs', (s) => s.tenant_id === p.tenant_id && (!eng || s.engagement_id === eng));
+  });
+
+  app.post('/v1/schedule', async (req, reply) => {
+    const p = guard(req, reply, 'set_obj'); if (!p) return;
+    const b = req.body as Partial<import('@redhawk/shared').ScheduledRun> & { engagement_id: string };
+    const row = insert('scheduled_runs', {
+      id: nanoid(10), tenant_id: p.tenant_id, engagement_id: b.engagement_id,
+      name: b.name ?? 'Scheduled run', start_date: b.start_date ?? new Date().toISOString().slice(0, 10),
+      time: b.time ?? '22:00', tz: b.tz ?? 'Asia/Kolkata', recurrence: b.recurrence ?? 'once',
+      enabled: b.enabled ?? true, created_by: p.display_name, created_at: now(),
+    });
+    auditAllow(p, 'run', 'schedule', `scheduled ${row.recurrence} run "${row.name}"`, { engagement_id: row.engagement_id, resource_id: row.id });
+    return row;
+  });
+
+  app.post('/v1/schedule/:id/toggle', async (req, reply) => {
+    const p = guard(req, reply, 'set_obj'); if (!p) return;
+    const id = (req.params as { id: string }).id;
+    const row = update('scheduled_runs', (s) => s.id === id, (s) => { s.enabled = !s.enabled; });
+    return row ?? { ok: false };
+  });
+
+  // Fire a scheduled run now, under the bounded service principal.
+  app.post('/v1/schedule/:id/run-now', async (req, reply) => {
+    const p = guard(req, reply, 'run'); if (!p) return;
+    const id = (req.params as { id: string }).id;
+    const sched = find('scheduled_runs', (s) => s.id === id && s.tenant_id === p.tenant_id);
+    if (!sched) return reply.code(404).send({ error: 'no schedule', code: 'not_found', request_id: reqId(req) });
+    const svc = schedulerPrincipal(p.tenant_id);
+    const frozen = find('roe_policies', (r) => r.engagement_id === sched.engagement_id && r.status === 'frozen');
+    if (!frozen) {
+      update('scheduled_runs', (s) => s.id === id, (s) => { s.last_run_at = now(); s.last_status = 'blocked'; s.last_detail = 'no frozen dual-control RoE — a scheduled run can never arm its own scope'; });
+      auditDeny(svc, 'gate', 'schedule', `scheduled run blocked: no frozen RoE for ${sched.engagement_id}`, { engagement_id: sched.engagement_id, resource_id: id });
+      return reply.code(409).send({ error: 'blocked: a scheduled run requires a pre-signed, dual-control RoE', code: 'need_frozen_roe', request_id: reqId(req) });
+    }
+    try {
+      startRun(svc, sched.engagement_id);
+      update('scheduled_runs', (s) => s.id === id, (s) => { s.last_run_at = now(); s.last_status = 'running'; s.last_detail = 'started under scheduler service principal'; });
+      auditEvent(svc, 'run', 'schedule', `scheduled run started (service principal, bounded role)`, { engagement_id: sched.engagement_id, resource_id: id });
+      return { ok: true };
+    } catch (e) {
+      update('scheduled_runs', (s) => s.id === id, (s) => { s.last_run_at = now(); s.last_status = 'blocked'; s.last_detail = (e as Error).message; });
+      return reply.code(409).send({ error: (e as Error).message, code: 'run_error', request_id: reqId(req) });
+    }
+  });
+
+  // ---- report narrative (editable; metrics + RoE attestation stay locked) --
+  app.get('/v1/report/narrative', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const eng = q(req, 'engagement') ?? '';
+    return find('report_narratives', (n) => n.engagement_id === eng) ?? { engagement_id: eng, body: '', updated_at: '', updated_by: '' };
+  });
+
+  app.post('/v1/report/narrative', async (req, reply) => {
+    const p = guard(req, reply, 'run'); if (!p) return; // generate/export = Lead + Operator
+    const b = req.body as { engagement_id?: string; body?: string };
+    const eng = b.engagement_id ?? '';
+    const existing = find('report_narratives', (n) => n.engagement_id === eng);
+    if (existing) update('report_narratives', (n) => n.engagement_id === eng, (n) => { n.body = b.body ?? ''; n.updated_at = now(); n.updated_by = p.display_name; });
+    else insert('report_narratives', { engagement_id: eng, body: b.body ?? '', updated_at: now(), updated_by: p.display_name });
+    auditEvent(p, 'admin', 'report_narrative', `edited report narrative`, { engagement_id: eng });
+    return { ok: true };
+  });
+
   app.get('/v1/health', async () => ({ ok: true, demo_password: DEMO_PASSWORD, ts: now() }));
 }
 

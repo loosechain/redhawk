@@ -358,6 +358,30 @@ export interface DetectionAnnotation {
   analyst_id: ID;
 }
 
+export interface ScheduledRun {
+  id: ID;
+  tenant_id: ID;
+  engagement_id: ID;
+  name: string;
+  start_date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  tz: string;
+  recurrence: 'once' | 'daily' | 'weekly' | 'monthly';
+  enabled: boolean;
+  created_by: string;
+  created_at: ISO;
+  last_run_at?: ISO;
+  last_status?: 'ok' | 'blocked' | 'running';
+  last_detail?: string;
+}
+
+export interface ReportNarrative {
+  engagement_id: ID;
+  body: string;
+  updated_at: ISO;
+  updated_by: string;
+}
+
 export interface Template {
   id: ID;
   tenant_id: ID;
