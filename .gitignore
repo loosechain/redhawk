@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+.env
+.env.local
+# Engine local state (seeded store, evidence bytes)
+packages/engine/.data/
+coverage/
+.vite/

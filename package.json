@@ -1,0 +1,34 @@
+{
+  "name": "redhawk",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Redhawk — the Engine (CyberStrike + RTL) behind one API, and the source-visible Command Center on top.",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/engine",
+    "packages/command-center"
+  ],
+  "scripts": {
+    "dev": "npm-run-all --parallel dev:engine dev:cc",
+    "dev:engine": "npm run dev --workspace @redhawk/engine",
+    "dev:cc": "npm run dev --workspace @redhawk/command-center",
+    "seed": "npm run seed --workspace @redhawk/engine",
+    "typecheck": "npm-run-all typecheck:*",
+    "typecheck:shared": "npm run typecheck --workspace @redhawk/shared",
+    "typecheck:engine": "npm run typecheck --workspace @redhawk/engine",
+    "typecheck:cc": "npm run typecheck --workspace @redhawk/command-center",
+    "build": "npm run build --workspace @redhawk/command-center"
+  },
+  "devDependencies": {
+    "npm-run-all": "^4.1.5",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true
+  }
+}
