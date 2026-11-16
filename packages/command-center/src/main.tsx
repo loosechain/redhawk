@@ -7,6 +7,7 @@ import { Shell } from './Shell.js';
 import { Login } from './screens/Login.js';
 import { Dashboard } from './screens/Dashboard.js';
 import { Portfolio } from './screens/Portfolio.js';
+import { NewEngagement } from './screens/NewEngagement.js';
 import { ScopeRoE } from './screens/ScopeRoE.js';
 import { Objectives } from './screens/Objectives.js';
 import { LiveRun } from './screens/LiveRun.js';
@@ -33,6 +34,7 @@ function Gate() {
         <Route element={<Shell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/portfolio" element={<Portfolio />} />
+          <Route path="/new" element={<NewEngagement />} />
           <Route path="/roe" element={<ScopeRoE />} />
           <Route path="/objectives" element={<Objectives />} />
           <Route path="/run" element={<LiveRun />} />

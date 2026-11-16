@@ -11,6 +11,7 @@ const NAV: NavGroup[] = [
   { title: 'Workspace', items: [
     { to: '/', label: 'Dashboard' },
     { to: '/portfolio', label: 'Portfolio' },
+    { to: '/new', label: 'New engagement', perm: 'set_obj' },
   ] },
   { title: 'Engagement', items: [
     { to: '/roe', label: 'Scope & RoE' },

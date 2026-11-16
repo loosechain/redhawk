@@ -3,9 +3,9 @@
 // engine contributes only the action log; this correlates it against a (simulated) SIEM/
 // EDR ruleset into prevented / detected / missed, MTTD and ATT&CK coverage.
 
-import type { Action, DetectionOutcome, Scorecard } from '@redhawk/shared';
+import type { Action, DetectionAnnotation, DetectionOutcome, Scorecard } from '@redhawk/shared';
 import { describe } from '../rtl/framework.js';
-import { filter } from '../store/db.js';
+import { filter, find } from '../store/db.js';
 
 // Seeded SIEM/EDR posture: which techniques the bank's stack catches or blocks.
 const SIEM_DETECTS = new Set(['T1595.002', 'T1003.001', 'T1021.002', 'T1550.002']);
@@ -46,11 +46,37 @@ export function correlate(engagementId: string): Scorecard {
   }
 
   const mttd = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null;
+
+  // Response time: from SOC annotations with a logged response action (2.3), distinct from MTTD.
+  const respTimes: number[] = [];
+  for (const a of actions) {
+    const ann = find('detection_annotations', (x) => x.action_id === a.id && !!x.response_at);
+    if (ann?.response_at) respTimes.push(Math.max(0, Math.round((new Date(ann.response_at).getTime() - new Date(a.ts).getTime()) / 1000)));
+  }
+  const response = respTimes.length ? Math.round(respTimes.reduce((x, y) => x + y, 0) / respTimes.length) : null;
+
   return {
     engagement_id: engagementId,
     prevented, detected, missed,
     mttd_seconds: mttd,
-    response_seconds: null, // derived from SOC annotations (2.3)
+    response_seconds: response,
     coverage: [...coverageMap.entries()].map(([tactic, v]) => ({ tactic, detected: v.detected, total: v.total })),
   };
+}
+
+export interface DetectionActionRow {
+  action: Pick<Action, 'id' | 'seq' | 'tool' | 'target' | 'technique' | 'tactic' | 'ts'>;
+  outcome: DetectionOutcome;
+  latency_s: number;
+  annotation?: DetectionAnnotation;
+}
+
+/** Per-action detection detail joined to SOC annotations — the scorecard drill-down. */
+export function detectionActions(engagementId: string): DetectionActionRow[] {
+  const actions = filter('actions', (a) => a.engagement_id === engagementId && (a.verdict === 'allowed' || a.verdict === 'approved'));
+  return actions.map((a) => {
+    const c = classifyAction(a);
+    const annotation = find('detection_annotations', (x) => x.action_id === a.id);
+    return { action: { id: a.id, seq: a.seq, tool: a.tool, target: a.target, technique: a.technique, tactic: a.tactic, ts: a.ts }, outcome: c.outcome, latency_s: c.latency_s, annotation };
+  }).sort((x, y) => x.action.seq - y.action.seq);
 }

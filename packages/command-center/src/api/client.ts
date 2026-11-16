@@ -3,7 +3,15 @@ import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
   Objective, Principal, RoEPolicy, RunState, Scorecard, SignOff, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
+import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
+
+export interface DetectionActionRow {
+  action: { id: string; seq: number; tool: string; target: string; technique: string; tactic: string; ts: string };
+  outcome: DetectionOutcome;
+  latency_s: number;
+  annotation?: DetectionAnnotation;
+}
 
 let token: string | null = localStorage.getItem('rh_token');
 export function setToken(t: string | null) { token = t; if (t) localStorage.setItem('rh_token', t); else localStorage.removeItem('rh_token'); }
@@ -42,7 +50,7 @@ export const api = {
   // engagements & objectives
   engagements: () => req<Engagement[]>('GET', '/engagement'),
   engagement: (id: string) => req<Engagement>('GET', `/engagement/${id}`),
-  createEngagement: (name: string, client: string) => req<Engagement>('POST', '/engagement', { name, client }),
+  createEngagement: (body: { name: string; client: string; summary?: string; adversary?: { name: string; hypothesis: string; ttp_focus?: string[] } }) => req<Engagement>('POST', '/engagement', body),
   objectives: (id: string) => req<Objective[]>('GET', `/engagement/${id}/objectives`),
   setObjective: (id: string, body: Partial<Objective>) => req<Objective>('POST', `/engagement/${id}/objective`, body),
   opsec: (id: string) => req<RunState['opsec']>('GET', `/engagement/${id}/opsec`),
@@ -82,6 +90,7 @@ export const api = {
 
   // detection (CC-side)
   scorecard: (engagement: string) => req<Scorecard>('GET', `/detection/scorecard?engagement=${engagement}`),
+  detectionActions: (engagement: string) => req<DetectionActionRow[]>('GET', `/detection/actions?engagement=${engagement}`),
   annotate: (action_id: string, body: { seen?: boolean; triaged?: boolean; response_action?: string }) => req('POST', '/detection/annotate', { action_id, ...body }),
 
   // model (M7)

@@ -17,7 +17,7 @@ import { toCsv } from '../rtl/audit.js';
 import { auditAllow, auditDeny, auditEvent, verifyAuditChain } from '../rtl/audit.js';
 import { listTools, registerTool, disableTool } from '../rtl/catalog.js';
 import { modelCallsFor, providers as modelProviders } from '../rtl/model.js';
-import { correlate } from '../cc/detection.js';
+import { correlate, detectionActions } from '../cc/detection.js';
 import {
   startRun, pauseRun, stopRun, halt, decideApproval, getRunState, getAttackPath, actionsFor,
 } from '../run/engine.js';
@@ -96,12 +96,16 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/v1/engagement', async (req, reply) => {
     const p = guard(req, reply, 'set_obj'); if (!p) return;
-    const body = req.body as { name?: string; client?: string };
+    const body = req.body as { name?: string; client?: string; summary?: string; adversary?: { name?: string; hypothesis?: string; ttp_focus?: string[] } };
+    const adversary = body.adversary?.name ? {
+      id: nanoid(8), name: body.adversary.name, hypothesis: body.adversary.hypothesis ?? '', ttp_focus: body.adversary.ttp_focus ?? [],
+    } : undefined;
     const eng = insert('engagements', {
       id: nanoid(10), tenant_id: p.tenant_id, name: body.name ?? 'Untitled engagement',
       client: body.client ?? 'Acme Bank', status: 'scoping', methodology: 'red-team',
-      created_at: now(), created_by: p.user_id,
+      created_at: now(), created_by: p.user_id, adversary_profile: adversary, summary: body.summary,
     });
+    if (adversary) insert('adversary_profiles', adversary);
     auditAllow(p, 'admin', 'engagement', `created engagement ${eng.name}`, { engagement_id: eng.id });
     return eng;
   });
@@ -418,14 +422,29 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return correlate(q(req, 'engagement') ?? '');
   });
 
+  app.get('/v1/detection/actions', async (req, reply) => {
+    const p = guard(req, reply, 'read_detection'); if (!p) return;
+    return detectionActions(q(req, 'engagement') ?? '');
+  });
+
   app.post('/v1/detection/annotate', async (req, reply) => {
     const p = guard(req, reply, 'read_detection'); if (!p) return;
     // annotation restricted to Blue/SOC + Lead
     if (p.role !== 'blue' && p.role !== 'lead') return reply.code(403).send({ error: 'annotation is Blue/SOC + Lead only', code: 'rbac_denied', request_id: reqId(req) });
     const body = req.body as { action_id?: string; seen?: boolean; triaged?: boolean; response_action?: string };
-    const row = { action_id: body.action_id ?? '', seen: body.seen ?? true, triaged: body.triaged ?? false, response_action: body.response_action, response_at: body.response_action ? now() : undefined, analyst_id: p.user_id };
-    insert('detection_annotations', row);
-    auditEvent(p, 'detection', 'annotation', `annotated ${body.action_id}`);
+    const aid = body.action_id ?? '';
+    const existing = find('detection_annotations', (x) => x.action_id === aid);
+    const row = {
+      action_id: aid,
+      seen: body.seen ?? existing?.seen ?? true,
+      triaged: body.triaged ?? existing?.triaged ?? false,
+      response_action: body.response_action ?? existing?.response_action,
+      response_at: body.response_action ? now() : existing?.response_at,
+      analyst_id: p.user_id,
+    };
+    if (existing) update('detection_annotations', (x) => x.action_id === aid, (x) => Object.assign(x, row));
+    else insert('detection_annotations', row);
+    auditEvent(p, 'detection', 'annotation', `annotated ${aid}${body.response_action ? ` · response: ${body.response_action}` : ''}`, { engagement_id: find('actions', (x) => x.id === aid)?.engagement_id });
     return row;
   });
 

@@ -1,3 +1,4 @@
+import type { Finding, Scorecard, TestCase } from '@redhawk/shared';
 import { useApp, useAuth } from '../state.js';
 import { api } from '../api/client.js';
 import { PageHeader, Card, Empty, Loading, Sev, Outcome, useAsync } from '../ui.js';
@@ -5,22 +6,34 @@ import { PageHeader, Card, Empty, Loading, Sev, Outcome, useAsync } from '../ui.
 export function Report() {
   const { current } = useApp();
   const { principal } = useAuth();
-  const { data, loading } = useAsync(() => current ? Promise.all([api.reportOffence(current.id), api.scorecard(current.id)]) : Promise.resolve(null), [current?.id]);
+  const { data, loading } = useAsync(() => current
+    ? Promise.all([api.reportOffence(current.id), api.scorecard(current.id), api.testcases(current.id)])
+    : Promise.resolve(null), [current?.id]);
   if (!current) return <Empty>Select an engagement.</Empty>;
   if (loading) return <Loading />;
-  const [report, score] = data ?? [null, null];
+  const [report, score, testcases] = data!;
   const canGen = principal?.permissions.includes('run') || principal?.role === 'lead' || principal?.role === 'operator';
+
+  const exportReport = () => {
+    const html = buildReportHtml(current.name, current.client, report!, score!, testcases!);
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `redhawk-report-${current.id}.html`; a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <>
       <PageHeader title="Red-team report" source="GET /report/offence (engine) + CC detection & roadmap"
-        sub="The CC assembles the final deliverable: engine offence (risk-rated findings with evidence) plus the CC detection section (scorecard, MTTD), remediation roadmap and compliance mapping. Metrics and the RoE attestation are derived and locked; narrative is editable."
-        actions={canGen ? <button className="btn primary" onClick={() => alert('Export to PDF/DOCX — stubbed in this build.')}>Export</button> : <span className="muted">Viewer: read-only</span>} />
-      <div className="grid c4" style={{ marginBottom: 14 }}>
+        sub="The CC assembles the final deliverable: engine offence (risk-rated findings with evidence) plus the CC detection section (scorecard, MTTD, response time), remediation roadmap and compliance mapping. Metrics and the RoE attestation are derived and locked; narrative is editable."
+        actions={canGen ? <button className="btn primary" onClick={exportReport}>Export deliverable</button> : <span className="muted">Viewer: read-only</span>} />
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(5,1fr)', marginBottom: 14 }}>
         <div className="tile"><div className="k">Findings</div><div className="v">{report?.totals.findings}</div></div>
         <div className="tile"><div className="k">Critical</div><div className="v" style={{ color: 'var(--crit)' }}>{report?.totals.critical}</div></div>
         <div className="tile"><div className="k">Detected / Missed</div><div className="v" style={{ fontSize: 18 }}>{score?.detected}/{score?.missed}</div></div>
-        <div className="tile"><div className="k">Manifest</div><div className="v mono" style={{ fontSize: 12 }}>{report?.manifest_hash.slice(0, 14)}…</div></div>
+        <div className="tile"><div className="k">MTTD</div><div className="v">{score?.mttd_seconds ?? '—'}<small>s</small></div></div>
+        <div className="tile"><div className="k">Manifest</div><div className="v mono" style={{ fontSize: 12 }}>{report?.manifest_hash.slice(0, 12)}…</div></div>
       </div>
       <Card title="Offence — findings (deterministic, UTC-stamped)">
         <table className="tbl">
@@ -28,19 +41,65 @@ export function Report() {
           <tbody>
             {report?.findings.map((f) => (
               <tr key={f.id}>
-                <td><Sev s={f.severity} /></td>
-                <td>{f.title}</td>
-                <td className="mono">{f.asset}</td>
+                <td><Sev s={f.severity} /></td><td>{f.title}</td><td className="mono">{f.asset}</td>
                 <td><Outcome o={f.detection_outcome} /></td>
                 <td>{f.compliance_tags.map((t) => <span key={t} className="chip" style={{ marginRight: 4 }}>{t}</span>)}</td>
               </tr>
             ))}
+            {!report?.findings.length && <tr><td colSpan={5}><div className="empty">No findings yet.</div></td></tr>}
           </tbody>
         </table>
       </Card>
-      <Card title="Remediation roadmap (CC-side)">
-        <p className="muted">Prioritised remediation with owner and target date is composed on the CC side from the findings above. Template, branding and QA workflow are part of the phased backlog.</p>
+      <Card title="Remediation roadmap (prioritised by severity)">
+        <table className="tbl">
+          <thead><tr><th>Priority</th><th>Finding</th><th>Recommendation</th><th>Owner</th></tr></thead>
+          <tbody>
+            {report?.findings.map((f, i) => (
+              <tr key={f.id}><td>P{Math.min(4, i + 1)}</td><td>{f.title}</td><td className="muted">{f.recommendation}</td><td className="muted">unassigned</td></tr>
+            ))}
+          </tbody>
+        </table>
       </Card>
     </>
   );
+}
+
+function esc(s: string): string { return s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)); }
+
+function buildReportHtml(name: string, client: string, report: { generated_at: string; manifest_hash: string; findings: Finding[]; totals: { findings: number; critical: number; high: number } }, score: Scorecard, testcases: TestCase[]): string {
+  const row = (f: Finding) => `<tr><td class="s-${f.severity}">${f.severity}</td><td><b>${esc(f.title)}</b><br><small>${esc(f.category)} · ${esc(f.asset)}</small></td><td>${esc(f.business_impact)}</td><td>${esc(f.recommendation)}</td><td>${f.compliance_tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ')}</td><td>${f.detection_outcome}</td></tr>`;
+  const tc = (t: TestCase) => `<tr><td class="r-${t.result}">${t.result}</td><td>${esc(t.control)}</td><td>${esc(t.technique)}</td><td>${t.repro_steps.map(esc).join(' → ')}</td></tr>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Redhawk Report — ${esc(name)}</title>
+<style>
+body{font:14px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#191e26}
+h1{font-size:26px;margin:0} h2{font-size:18px;border-bottom:2px solid #d8381f;padding-bottom:4px;margin-top:34px}
+.meta{color:#525c69;margin:6px 0 20px} table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px}
+th,td{border:1px solid #dadee3;padding:7px 9px;text-align:left;vertical-align:top} th{background:#f5f6f8}
+.tag{background:#e0eef0;color:#1c6b73;padding:1px 6px;border-radius:4px;font-size:11px}
+.s-critical{color:#ad231a;font-weight:700}.s-high{color:#8f6400;font-weight:700}.s-medium{color:#2a5aa6}.s-low{color:#525c69}
+.r-pass{color:#1d784b;font-weight:700}.r-fail{color:#ad231a;font-weight:700}.r-blocked{color:#525c69}
+.tiles{display:flex;gap:12px;flex-wrap:wrap}.tile{border:1px solid #dadee3;border-radius:8px;padding:10px 16px;flex:1}
+.tile .k{font-size:11px;text-transform:uppercase;color:#8792a0}.tile .v{font-size:22px;font-weight:700}
+.att{background:#f5f6f8;border:1px solid #dadee3;border-radius:8px;padding:12px;font-size:12px;margin-top:10px}
+</style></head><body>
+<h1>Red-Team Engagement Report</h1>
+<div class="meta">${esc(name)} · ${esc(client)} · generated ${new Date(report.generated_at).toUTCString()}</div>
+<div class="tiles">
+<div class="tile"><div class="k">Findings</div><div class="v">${report.totals.findings}</div></div>
+<div class="tile"><div class="k">Critical</div><div class="v">${report.totals.critical}</div></div>
+<div class="tile"><div class="k">Prevented/Detected/Missed</div><div class="v">${score.prevented}/${score.detected}/${score.missed}</div></div>
+<div class="tile"><div class="k">MTTD</div><div class="v">${score.mttd_seconds ?? '—'}s</div></div>
+<div class="tile"><div class="k">Response</div><div class="v">${score.response_seconds ?? '—'}s</div></div>
+</div>
+<h2>1. Offence — findings</h2>
+<table><thead><tr><th>Severity</th><th>Finding</th><th>Business impact</th><th>Recommendation</th><th>Compliance</th><th>Detection</th></tr></thead><tbody>${report.findings.map(row).join('')}</tbody></table>
+<h2>2. Detection — purple-team</h2>
+<p>Prevented ${score.prevented} · Detected ${score.detected} · Missed ${score.missed}. Mean time to detect ${score.mttd_seconds ?? '—'}s; mean response time ${score.response_seconds ?? '—'}s.</p>
+<table><thead><tr><th>Tactic</th><th>Detected / Ran</th></tr></thead><tbody>${score.coverage.map((c) => `<tr><td>${esc(c.tactic)}</td><td>${c.detected} / ${c.total}</td></tr>`).join('')}</tbody></table>
+<h2>3. Test-case register</h2>
+<table><thead><tr><th>Result</th><th>Control</th><th>Technique</th><th>Reproduction</th></tr></thead><tbody>${testcases.map(tc).join('')}</tbody></table>
+<h2>4. Evidence attestation</h2>
+<div class="att">All findings are backed by tamper-evident evidence sealed in a SHA-256 hash chain. This report cites manifest hash <b>${report.manifest_hash}</b>. Any edit, reorder or deletion of the underlying evidence breaks verification against this manifest.</div>
+<p class="meta" style="margin-top:30px">Redhawk Command Center · deterministic report · facts render identically for the same engagement state.</p>
+</body></html>`;
 }
