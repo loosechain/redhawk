@@ -344,6 +344,33 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return testCasesFor(q(req, 'engagement') ?? '');
   });
 
+  // Report QA workflow — comment/resolve. Per the access matrix, QA comment write is Lead; all read.
+  app.get('/v1/report/comments', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const eng = q(req, 'engagement');
+    return filter('report_comments', (c) => c.engagement_id === eng);
+  });
+
+  app.post('/v1/report/comments', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    if (p.role !== 'lead') return reply.code(403).send({ error: 'QA comment is Lead only (per the access matrix)', code: 'rbac_denied', request_id: reqId(req) });
+    const body = req.body as { engagement_id?: string; section?: string; body?: string };
+    const row = insert('report_comments', {
+      id: nanoid(10), engagement_id: body.engagement_id ?? '', author_id: p.user_id, author_name: p.display_name,
+      section: body.section ?? 'general', body: body.body ?? '', resolved: false, created_at: now(),
+    });
+    auditEvent(p, 'admin', 'report_comment', `QA comment on ${row.section}`, { engagement_id: row.engagement_id, resource_id: row.id });
+    return row;
+  });
+
+  app.post('/v1/report/comments/:id/resolve', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    if (p.role !== 'lead') return reply.code(403).send({ error: 'QA comment resolve is Lead only', code: 'rbac_denied', request_id: reqId(req) });
+    const id = (req.params as { id: string }).id;
+    const row = update('report_comments', (c) => c.id === id, (c) => { c.resolved = !c.resolved; });
+    return row ?? { ok: false };
+  });
+
   // ---- audit (M8) ----------------------------------------------------------
   app.get('/v1/audit', async (req, reply) => {
     const p = guard(req, reply, 'read_audit'); if (!p) return;

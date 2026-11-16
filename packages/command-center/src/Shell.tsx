@@ -14,6 +14,7 @@ const NAV: NavGroup[] = [
     { to: '/new', label: 'New engagement', perm: 'set_obj' },
   ] },
   { title: 'Engagement', items: [
+    { to: '/engagement', label: 'Overview' },
     { to: '/roe', label: 'Scope & RoE' },
     { to: '/objectives', label: 'Objectives' },
     { to: '/run', label: 'Live Run' },

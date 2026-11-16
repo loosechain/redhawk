@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type {
   Action, AuditEntry, Engagement, Evidence, Finding, ModelCall, Objective,
   RoEPolicy, RunState, SignOff, TestCase, Tool, User, Tenant, ModelProvider,
-  DetectionSignal, DetectionAnnotation, AdversaryProfile,
+  DetectionSignal, DetectionAnnotation, AdversaryProfile, ReportComment,
 } from '@redhawk/shared';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +36,7 @@ export interface Collections {
   // CC-side detection state, co-located for this build (joined by action id).
   detection_signals: DetectionSignal[];
   detection_annotations: DetectionAnnotation[];
+  report_comments: ReportComment[];
 }
 
 function empty(): Collections {
@@ -43,7 +44,7 @@ function empty(): Collections {
     tenants: [], users: [], engagements: [], adversary_profiles: [], objectives: [],
     roe_policies: [], signoffs: [], run_states: [], actions: [], findings: [],
     evidence: [], testcases: [], audit: [], model_calls: [], model_providers: [],
-    tools: [], detection_signals: [], detection_annotations: [],
+    tools: [], detection_signals: [], detection_annotations: [], report_comments: [],
   };
 }
 

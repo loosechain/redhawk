@@ -1,7 +1,7 @@
 // Typed Engine API client. The CC only knows the API's endpoints, never engine internals.
 import type {
   Action, AuditEntry, Engagement, Evidence, EvidenceManifest, Finding, ModelCall, ModelProvider,
-  Objective, Principal, RoEPolicy, RunState, Scorecard, SignOff, TestCase, Tool, VerifyResult,
+  Objective, Principal, ReportComment, RoEPolicy, RunState, Scorecard, SignOff, TestCase, Tool, VerifyResult,
 } from '@redhawk/shared';
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
@@ -83,6 +83,9 @@ export const api = {
   // reporting
   reportOffence: (engagement: string) => req<{ engagement_id: string; generated_at: string; manifest_hash: string; findings: Finding[]; by_severity: Record<string, number>; totals: { findings: number; critical: number; high: number } }>('GET', `/report/offence?engagement=${engagement}`),
   testcases: (engagement: string) => req<TestCase[]>('GET', `/report/testcases?engagement=${engagement}`),
+  reportComments: (engagement: string) => req<ReportComment[]>('GET', `/report/comments?engagement=${engagement}`),
+  addComment: (engagement_id: string, section: string, body: string) => req<ReportComment>('POST', '/report/comments', { engagement_id, section, body }),
+  resolveComment: (id: string) => req<ReportComment>('POST', `/report/comments/${id}/resolve`),
 
   // audit
   audit: (engagement: string) => req<{ rows: AuditEntry[]; chain: { ok: boolean; broken_at?: number } }>('GET', `/audit?engagement=${engagement}`),

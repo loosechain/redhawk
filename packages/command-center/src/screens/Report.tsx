@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Finding, Scorecard, TestCase } from '@redhawk/shared';
 import { useApp, useAuth } from '../state.js';
 import { api } from '../api/client.js';
@@ -6,13 +7,20 @@ import { PageHeader, Card, Empty, Loading, Sev, Outcome, useAsync } from '../ui.
 export function Report() {
   const { current } = useApp();
   const { principal } = useAuth();
+  const [comment, setComment] = useState('');
+  const [section, setSection] = useState('findings');
   const { data, loading } = useAsync(() => current
     ? Promise.all([api.reportOffence(current.id), api.scorecard(current.id), api.testcases(current.id)])
     : Promise.resolve(null), [current?.id]);
+  const comments = useAsync(() => current ? api.reportComments(current.id) : Promise.resolve([]), [current?.id]);
   if (!current) return <Empty>Select an engagement.</Empty>;
   if (loading) return <Loading />;
   const [report, score, testcases] = data!;
   const canGen = principal?.permissions.includes('run') || principal?.role === 'lead' || principal?.role === 'operator';
+  const canComment = principal?.role === 'lead';
+
+  const addComment = async () => { if (!comment.trim()) return; await api.addComment(current.id, section, comment); setComment(''); comments.reload(); };
+  const toggleResolve = async (id: string) => { await api.resolveComment(id); comments.reload(); };
 
   const exportReport = () => {
     const html = buildReportHtml(current.name, current.client, report!, score!, testcases!);
@@ -50,6 +58,32 @@ export function Report() {
           </tbody>
         </table>
       </Card>
+      <Card title="QA workflow — comments">
+        {canComment && (
+          <div className="rowflex" style={{ marginBottom: 12, gap: 6 }}>
+            <select className="sel" value={section} onChange={(e) => setSection(e.target.value)}>
+              <option value="findings">Findings</option><option value="detection">Detection</option><option value="roadmap">Roadmap</option><option value="general">General</option>
+            </select>
+            <input className="sel" style={{ flex: 1 }} placeholder="Add a QA comment…" value={comment} onChange={(e) => setComment(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addComment()} />
+            <button className="btn primary" onClick={addComment}>Comment</button>
+          </div>
+        )}
+        {!canComment && <p className="muted" style={{ marginBottom: 10 }}>QA comments are authored by the Engagement Lead. You can read the thread.</p>}
+        {(comments.data ?? []).length === 0 && <span className="muted">No QA comments yet.</span>}
+        {(comments.data ?? []).map((c) => (
+          <div key={c.id} className="sigslot" style={{ marginBottom: 8, borderStyle: 'solid', opacity: c.resolved ? 0.6 : 1 }}>
+            <div style={{ flex: 1 }}>
+              <div className="rowflex" style={{ justifyContent: 'space-between' }}>
+                <b>{c.author_name} <span className="tag" style={{ marginLeft: 6 }}>{c.section}</span></b>
+                <span className="muted" style={{ fontSize: 11 }}>{new Date(c.created_at).toLocaleString()}</span>
+              </div>
+              <div style={{ marginTop: 3, textDecoration: c.resolved ? 'line-through' : 'none' }}>{c.body}</div>
+            </div>
+            {canComment && <button className="linkbtn" onClick={() => toggleResolve(c.id)}>{c.resolved ? 'reopen' : 'resolve'}</button>}
+          </div>
+        ))}
+      </Card>
+
       <Card title="Remediation roadmap (prioritised by severity)">
         <table className="tbl">
           <thead><tr><th>Priority</th><th>Finding</th><th>Recommendation</th><th>Owner</th></tr></thead>

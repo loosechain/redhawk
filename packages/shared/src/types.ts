@@ -358,6 +358,17 @@ export interface DetectionAnnotation {
   analyst_id: ID;
 }
 
+export interface ReportComment {
+  id: ID;
+  engagement_id: ID;
+  author_id: ID;
+  author_name: string;
+  section: string; // e.g. "findings", "detection", "roadmap"
+  body: string;
+  resolved: boolean;
+  created_at: ISO;
+}
+
 export interface Scorecard {
   engagement_id: ID;
   prevented: number;
