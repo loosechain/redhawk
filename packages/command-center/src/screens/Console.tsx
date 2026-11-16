@@ -14,6 +14,7 @@ export function Console() {
   const { data, loading } = useAsync(() => current
     ? Promise.all([api.runActions(current.id), api.modelCalls(current.id)])
     : Promise.resolve(null), [current?.id]);
+  const engine = useAsync(() => api.engineStatus(), []);
 
   if (!current) return <Empty>Select an engagement.</Empty>;
   if (!principal?.permissions.includes('run')) return <Empty>The Engine console is Operator/Lead only.</Empty>;
@@ -28,6 +29,42 @@ export function Console() {
       <PageHeader title="Engine console" source="GET /run/actions + GET /model/calls (CyberStrike native + RTL overlay)"
         actions={<label className="rowflex" style={{ gap: 6 }}><input type="checkbox" checked={showModel} onChange={(e) => setShowModel(e.target.checked)} /> model plane</label>}
         sub="The full technical console, separate from the reduced Live Run stream. Every normalized action with its RTL gate verdict, resolved IPs, evidence, and (optionally) the model-plane call that reasoned the step." />
+
+      {engine.data && (() => {
+        const cs = engine.data.cyberstrike;
+        const live = engine.data.source === 'cyberstrike';
+        const dot = cs.ok ? 'var(--good)' : cs.bridge ? 'var(--warn)' : 'var(--crit)';
+        return (
+          <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+            <div className="rowflex" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ width: 9, height: 9, borderRadius: '50%', background: dot, display: 'inline-block' }} />
+              <b>M9 offence source:</b>
+              <span style={{ fontFamily: 'var(--mono)', color: live ? 'var(--accent)' : 'var(--fg-2)' }}>{engine.data.source}</span>
+              <span className="muted" style={{ marginLeft: 'auto', fontFamily: 'var(--mono)', fontSize: 12 }}>
+                {cs.bridge
+                  ? <>CyberStrike {cs.version ?? '—'} · Node {cs.node ?? '—'} · WSL {cs.distro} · tools {cs.installed}/{cs.installed + cs.missing}</>
+                  : <span style={{ color: 'var(--crit)' }}>WSL bridge unreachable{cs.error ? ` (${cs.error})` : ''}</span>}
+              </span>
+            </div>
+            {cs.bridge && (
+              <div className="rowflex" style={{ gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
+                {cs.tools.map((t) => (
+                  <span key={t.name} title={t.path ?? 'not installed'} style={{
+                    fontFamily: 'var(--mono)', fontSize: 11, padding: '1px 6px', borderRadius: 4,
+                    border: '1px solid var(--line)', color: t.present ? 'var(--good)' : 'var(--fg-3)',
+                    opacity: t.present ? 1 : 0.55, textDecoration: t.present ? 'none' : 'line-through',
+                  }}>{t.name}</span>
+                ))}
+              </div>
+            )}
+            {!live && cs.ok && (
+              <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                Real engine armed and reachable. Set <code>REDHAWK_OFFENCE=cyberstrike</code> (with an authorized target + provider key) to run it in place of the scripted source.
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="card" style={{ background: 'var(--bg)', padding: 14, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.7 }}>
         {actions.length === 0 && <div className="muted">No actions. Start a run from Live Run.</div>}

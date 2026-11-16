@@ -18,7 +18,7 @@ import { auditAllow, auditDeny, auditEvent } from '../rtl/audit.js';
 import { gradeSeverity } from '../rtl/report.js';
 import { now } from '../rtl/hash.js';
 import { classifyAction } from '../cc/detection.js';
-import { buildScenario, type ScriptedMove } from '../offence/scripted.js';
+import { buildScenario, type ScriptedMove } from '../offence/source.js';
 
 type Subscriber = (frame: StreamFrame) => void;
 

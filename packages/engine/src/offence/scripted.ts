@@ -28,7 +28,7 @@ export interface ScriptedMove extends CandidateMove {
   outcome: MoveOutcome;
 }
 
-interface Beat {
+export interface Beat {
   moves: ScriptedMove[]; // the planner ranks these; usually a frontier + a quieter alt
 }
 

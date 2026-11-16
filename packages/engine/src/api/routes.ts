@@ -23,6 +23,8 @@ import {
   startRun, pauseRun, stopRun, halt, decideApproval, getRunState, getAttackPath, actionsFor,
 } from '../run/engine.js';
 import { now } from '../rtl/hash.js';
+import { probe as probeCyberstrike } from '../offence/cyberstrike.js';
+import { offenceSource } from '../offence/source.js';
 
 function auth(req: FastifyRequest, reply: FastifyReply): Principal | null {
   const p = principalFromRequest(req);
@@ -87,6 +89,16 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const p = auth(req, reply); if (!p) return;
     // Directory for the login screen's role picker (demo convenience).
     return filter('users', (u) => u.tenant_id === p.tenant_id).map((u) => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role }));
+  });
+
+  // ---- real engine (M9) health --------------------------------------------
+  // Probes the real CyberStrike engine + its 22 tools across the Windows↔WSL boundary.
+  // Safe: runs only `--version` and `command -v`, never a scan. Lets the Command Center
+  // show whether the real offence source is armed and ready.
+  app.get('/v1/engine/status', async (req, reply) => {
+    const p = guard(req, reply, 'read_report'); if (!p) return;
+    const health = probeCyberstrike();
+    return { source: offenceSource(), cyberstrike: health };
   });
 
   // ---- engagement & objectives --------------------------------------------

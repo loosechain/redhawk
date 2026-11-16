@@ -9,3 +9,6 @@ build/
 packages/engine/.data/
 coverage/
 .vite/
+# CyberStrike tool artifacts written into CWD when the M9 bridge probes/invokes tools
+.nuclei-config/
+httpx/

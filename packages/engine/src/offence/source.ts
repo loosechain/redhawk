@@ -1,0 +1,37 @@
+// M9 offence-source selector. The engine imports buildScenario FROM HERE (not directly
+// from scripted), so swapping the offence source is a one-line config change and never
+// touches the planner, gate, evidence, or governance code.
+//
+//   REDHAWK_OFFENCE=scripted   (default) — the deterministic demo kill-chain
+//   REDHAWK_OFFENCE=cyberstrike           — the real CyberStrike engine (WSL)
+//
+// cyberstrike is fail-safe: if the real engine can't run (bridge down, not opted in, no
+// target/key), it throws CyberstrikeUnavailable and we fall back to the scripted source
+// with a logged reason, so a run never fails just because the real engine isn't armed.
+
+import type { Engagement, Objective, RoEPolicy } from '@redhawk/shared';
+import { buildScenario as buildScripted, type Beat } from './scripted.js';
+import { buildScenarioFromCyberStrike, CyberstrikeUnavailable } from './cyberstrike.js';
+
+export type { Beat, MoveOutcome, ScriptedMove } from './scripted.js';
+
+export type OffenceSource = 'scripted' | 'cyberstrike';
+
+export function offenceSource(): OffenceSource {
+  return process.env.REDHAWK_OFFENCE === 'cyberstrike' ? 'cyberstrike' : 'scripted';
+}
+
+export function buildScenario(engagement: Engagement, objectives: Objective[], policy: RoEPolicy): Beat[] {
+  if (offenceSource() === 'cyberstrike') {
+    try {
+      return buildScenarioFromCyberStrike(engagement, objectives, policy);
+    } catch (err) {
+      if (err instanceof CyberstrikeUnavailable) {
+        console.warn(`[offence] CyberStrike unavailable (${err.reason}); falling back to scripted source`);
+        return buildScripted(engagement, objectives, policy);
+      }
+      throw err;
+    }
+  }
+  return buildScripted(engagement, objectives, policy);
+}

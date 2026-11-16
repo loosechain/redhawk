@@ -7,6 +7,15 @@ import type {
 import type { DetectionOutcome, DetectionAnnotation } from '@redhawk/shared';
 import type { AttackPathView } from './types.js';
 
+export interface EngineToolStatus { name: string; present: boolean; path?: string }
+export interface EngineStatus {
+  source: 'scripted' | 'cyberstrike';
+  cyberstrike: {
+    bridge: boolean; distro: string; cli: boolean; version?: string; node?: string;
+    tools: EngineToolStatus[]; installed: number; missing: number; ok: boolean; error?: string;
+  };
+}
+
 export interface DetectionActionRow {
   action: { id: string; seq: number; tool: string; target: string; technique: string; tactic: string; ts: string };
   outcome: DetectionOutcome;
@@ -47,6 +56,9 @@ export const api = {
   logout: () => req('POST', '/auth/logout'),
   stepUp: (reason: string) => req<{ nonce: string; expires_at: string }>('POST', '/auth/stepup', { reason }),
   users: () => req<{ id: string; email: string; display_name: string; role: string }[]>('GET', '/auth/users'),
+
+  // real engine (M9) health — CyberStrike + its 22 tools, probed across the WSL boundary
+  engineStatus: () => req<EngineStatus>('GET', '/engine/status'),
 
   // engagements & objectives
   engagements: () => req<Engagement[]>('GET', '/engagement'),
