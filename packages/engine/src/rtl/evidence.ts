@@ -4,7 +4,7 @@
 
 import { nanoid } from 'nanoid';
 import type { Evidence, EvidenceManifest, TestCase, VerifyResult } from '@redhawk/shared';
-import { filter, insert } from '../store/db.js';
+import { filter, insert, remove } from '../store/db.js';
 import { chain, GENESIS, now, sha256 } from './hash.js';
 
 export interface CaptureInput {
@@ -74,6 +74,15 @@ function manifestHash(rows: Evidence[]): string {
 export function manifest(engagementId: string): EvidenceManifest {
   const rows = evidenceFor(engagementId);
   return { engagement_id: engagementId, count: rows.length, manifest_hash: manifestHash(rows), sealed_at: now() };
+}
+
+/**
+ * Retention purge. Removes evidence rows matching `predicate` and returns the count removed.
+ * The caller scopes the predicate (by engagement, or tenant-wide older than retention_days);
+ * enforcing retention is a deliberate, audited admin action, not an automatic deletion.
+ */
+export function purgeEvidence(predicate: (e: Evidence) => boolean): number {
+  return remove('evidence', predicate);
 }
 
 // ---- test-case register ----------------------------------------------------

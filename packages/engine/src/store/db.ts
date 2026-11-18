@@ -143,6 +143,20 @@ export function update<K extends keyof Collections>(
   return row;
 }
 
+/** Remove every row matching the predicate; returns how many were removed. */
+export function remove<K extends keyof Collections>(
+  key: K,
+  predicate: (row: Collections[K][number]) => boolean,
+): number {
+  const col = store.get(key) as Collections[K][number][];
+  let removed = 0;
+  for (let i = col.length - 1; i >= 0; i--) {
+    if (predicate(col[i]!)) { col.splice(i, 1); removed++; }
+  }
+  if (removed) store.persist();
+  return removed;
+}
+
 export function find<K extends keyof Collections>(
   key: K,
   predicate: (row: Collections[K][number]) => boolean,

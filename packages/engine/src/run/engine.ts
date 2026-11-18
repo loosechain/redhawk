@@ -6,7 +6,7 @@ import { nanoid } from 'nanoid';
 import type {
   Action, Engagement, Finding, ModelPolicy, Objective, Principal, RoEPolicy, RunState, StreamFrame,
 } from '@redhawk/shared';
-import { all, filter, find, insert, update } from '../store/db.js';
+import { all, filter, find, insert, remove, update } from '../store/db.js';
 import { planNext, type AttackPathView } from '../rtl/planner.js';
 import { approveAction } from '../rtl/signoff.js';
 import { gateInvocation } from '../rtl/invocation.js';
@@ -69,6 +69,24 @@ export function actionsFor(engagementId: string): Action[] {
   return filter('actions', (a) => a.engagement_id === engagementId).sort((a, b) => a.seq - b.seq);
 }
 
+/**
+ * Clear one engagement's per-run execution log and outputs so a fresh run starts clean.
+ * Scoped strictly to the engagement; never touches the frozen RoE, signatures, objectives or
+ * the engagement record. The RoE attestation and snapshots are a report-time concern and are
+ * left intact.
+ */
+function clearRunData(engagementId: string): void {
+  // Detection annotations are keyed by action_id, so capture this engagement's action ids
+  // before the actions are removed, to clear their annotations too.
+  const actionIds = new Set(filter('actions', (a) => a.engagement_id === engagementId).map((a) => a.id));
+  remove('actions', (r) => r.engagement_id === engagementId);
+  remove('testcases', (r) => r.engagement_id === engagementId);
+  remove('findings', (r) => r.engagement_id === engagementId);
+  remove('evidence', (r) => r.engagement_id === engagementId);
+  remove('detection_signals', (r) => r.engagement_id === engagementId);
+  remove('detection_annotations', (r) => actionIds.has(r.action_id));
+}
+
 function freshState(engagementId: string, objectiveId?: string): RunState {
   return {
     engagement_id: engagementId,
@@ -103,6 +121,11 @@ export function startRun(principal: Principal, engagementId: string): RunState {
 
   let ctx = contexts.get(engagementId);
   if (!ctx || ctx.state.phase === 'complete' || ctx.state.phase === 'halted') {
+    // A fresh run starts from a clean slate: clear the PRIOR run's execution log and
+    // outputs for this engagement so re-runs (and a scripted-fallback attempt followed by a
+    // real run) never accumulate stale actions. Without this the action log mixes runs while
+    // the run-state counters reset, so denied_count disagrees with the feed.
+    clearRunData(engagementId);
     ctx = {
       engagement, policy, modelPolicy,
       beats: [],
@@ -343,6 +366,19 @@ async function executeAllowed(ctx: RunContext, move: ScriptedMove, action: Actio
   }
   if (out.testcase) {
     recordTestCase({ engagement_id: ctx.engagement.id, control: out.testcase.control, technique: action.technique, result: out.testcase.result, repro_steps: out.testcase.repro_steps, evidence_ids: evidenceIds, action_id: action.id });
+  } else if (out.finding) {
+    // Real-offence findings (e.g. CyberStrike) carry no scripted test case. Synthesize a
+    // control-efficacy case from the finding and its detection outcome so the register has a
+    // pass/fail row per finding — fail = reached and missed — not only the gate-blocked cases.
+    recordTestCase({
+      engagement_id: ctx.engagement.id,
+      control: out.finding.title,
+      technique: action.technique,
+      result: det.outcome === 'prevented' || det.outcome === 'detected' ? 'pass' : 'fail',
+      repro_steps: [`${move.tool} ${move.target}`, `confirm: ${out.finding.title}`],
+      evidence_ids: evidenceIds,
+      action_id: action.id,
+    });
   }
 
   // Objective progress.

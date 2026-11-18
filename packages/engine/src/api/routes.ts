@@ -12,7 +12,7 @@ import { DEMO_PASSWORD, login, logout, principalFromRequest } from '../context.j
 import { hasPermission } from '../rtl/rbac.js';
 import { issueStepUp, signRoE, approveAction, signaturesFor, voidSignatures, SignOffError } from '../rtl/signoff.js';
 import { isBoundedScope } from '../rtl/scope.js';
-import { evidenceFor, verifyChain, manifest, testCasesFor, captureEvidence } from '../rtl/evidence.js';
+import { evidenceFor, verifyChain, manifest, testCasesFor, captureEvidence, purgeEvidence } from '../rtl/evidence.js';
 import { offenceReport } from '../rtl/report.js';
 import { toCsv } from '../rtl/audit.js';
 import { auditAllow, auditDeny, auditEvent, verifyAuditChain } from '../rtl/audit.js';
@@ -346,6 +346,27 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return manifest(q(req, 'engagement') ?? '');
   });
 
+  // Retention purge (admin, audited). With engagement_id: purge that engagement's evidence.
+  // Otherwise: tenant-wide retention sweep — drop evidence older than the tenant's
+  // retention_days (0 = keep forever). Scoped to the caller's tenant; never cross-tenant.
+  app.post('/v1/evidence/purge', async (req, reply) => {
+    const p = guard(req, reply, 'admin'); if (!p) return;
+    const body = (req.body ?? {}) as { engagement_id?: string };
+    const engIds = new Set(filter('engagements', (e) => e.tenant_id === p.tenant_id).map((e) => e.id));
+    let purged: number;
+    if (body.engagement_id) {
+      if (!engIds.has(body.engagement_id)) return reply.code(404).send({ error: 'engagement not found', code: 'not_found', request_id: reqId(req) });
+      purged = purgeEvidence((e) => e.engagement_id === body.engagement_id);
+    } else {
+      const retentionDays = find('tenant_settings', (t) => t.tenant_id === p.tenant_id)?.retention_days ?? 0;
+      if (retentionDays <= 0) { auditAllow(p, 'admin', 'evidence', 'retention purge skipped (retention_days=0, keep forever)'); return { purged: 0, note: 'retention_days is 0 (keep forever)' }; }
+      const cutoff = Date.now() - retentionDays * 86_400_000;
+      purged = purgeEvidence((e) => engIds.has(e.engagement_id) && new Date(e.captured_at).getTime() < cutoff);
+    }
+    auditAllow(p, 'admin', 'evidence', `retention purge removed ${purged} artifact(s)`, body.engagement_id ? { engagement_id: body.engagement_id } : undefined);
+    return { purged };
+  });
+
   // ---- reporting (M6) ------------------------------------------------------
   app.get('/v1/report/offence', async (req, reply) => {
     const p = guard(req, reply, 'read_report'); if (!p) return;
@@ -434,8 +455,23 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/v1/model/policy', async (req, reply) => {
     const p = guard(req, reply, 'admin'); if (!p) return;
     const body = req.body as { residency_floor?: string };
-    if (body.residency_floor) update('tenants', (t) => t.id === p.tenant_id, (t) => { t.residency_floor = body.residency_floor!; });
-    auditAllow(p, 'model', 'policy', `residency floor → ${body.residency_floor}`);
+    if (body.residency_floor) {
+      // Residency floor is TIGHTEN-ONLY (data-sovereignty ratchet): it may move to an equal or
+      // stricter plane, never loosen. Strictness: local-only < in-region < frontier-allowed.
+      const RANK: Record<string, number> = { 'local-only': 0, 'in-region': 1, 'frontier-allowed': 2 };
+      const tenant = find('tenants', (t) => t.id === p.tenant_id);
+      const current = tenant?.residency_floor ?? 'in-region';
+      const next = RANK[body.residency_floor];
+      if (next === undefined) {
+        return reply.code(400).send({ error: `unknown residency floor "${body.residency_floor}"`, code: 'bad_request', request_id: reqId(req) });
+      }
+      if (next > (RANK[current] ?? 1)) {
+        auditDeny(p, 'model', 'policy', `residency loosen denied: ${current} → ${body.residency_floor}`);
+        return reply.code(409).send({ error: `residency floor is tighten-only; cannot loosen ${current} → ${body.residency_floor}`, code: 'residency_loosen_denied', request_id: reqId(req) });
+      }
+      update('tenants', (t) => t.id === p.tenant_id, (t) => { t.residency_floor = body.residency_floor!; });
+      auditAllow(p, 'model', 'policy', `residency floor → ${body.residency_floor}`);
+    }
     return { ok: true };
   });
 
