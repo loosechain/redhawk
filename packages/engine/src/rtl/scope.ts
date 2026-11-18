@@ -44,22 +44,41 @@ export interface ScopeMatch {
 }
 
 /**
+ * Normalise a target to a bare hostname/IP for scope matching. The real engine reports
+ * assets as full URLs (https://host/path[?q]); scope rules are host/domain/cidr/url. We
+ * match on the host, not the whole URL, so an in-scope URL is not wrongly denied.
+ */
+export function hostOf(target: string): string {
+  let t = (target ?? '').trim();
+  if (!t) return t;
+  if (t.includes('://')) {
+    try { return new URL(t).hostname; } catch { /* fall through to manual parse */ }
+  }
+  // Bare "host/path", "host:port", "host/path?x": drop path/query/fragment, then port.
+  t = t.split(/[/?#]/)[0]!;
+  const colon = t.indexOf(':');
+  if (colon > 0 && /^\d+$/.test(t.slice(colon + 1))) t = t.slice(0, colon);
+  return t;
+}
+
+/**
  * Resolve-before-match. Returns included=true only if an include rule matches AND no
  * exclude rule matches any resolved IP/name. Excludes always win (fail-closed).
  */
 export function matchScope(target: string, scope: ScopeRule[]): ScopeMatch {
-  const ips = resolveHost(target);
+  const host = hostOf(target);
+  const ips = resolveHost(host);
   const includes = scope.filter((r) => r.effect === 'include');
   const excludes = scope.filter((r) => r.effect === 'exclude');
 
   // Excludes first (terminal).
   for (const rule of excludes) {
-    if (ruleMatches(rule, target, ips)) {
+    if (ruleMatches(rule, host, ips)) {
       return { included: false, matchedRule: rule, reason: `resolves into exclusion ${rule.kind} ${rule.value}`, resolvedIps: ips };
     }
   }
   for (const rule of includes) {
-    if (ruleMatches(rule, target, ips)) {
+    if (ruleMatches(rule, host, ips)) {
       return { included: true, matchedRule: rule, reason: `in scope via ${rule.kind} ${rule.value}`, resolvedIps: ips };
     }
   }

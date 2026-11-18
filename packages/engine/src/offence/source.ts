@@ -11,7 +11,7 @@
 
 import type { Engagement, Objective, RoEPolicy } from '@redhawk/shared';
 import { buildScenario as buildScripted, type Beat } from './scripted.js';
-import { buildScenarioFromCyberStrike, CyberstrikeUnavailable } from './cyberstrike.js';
+import { buildScenarioFromCyberStrike, buildScenarioFromCyberStrikeAsync, CyberstrikeUnavailable } from './cyberstrike.js';
 
 export type { Beat, MoveOutcome, ScriptedMove } from './scripted.js';
 
@@ -25,6 +25,26 @@ export function buildScenario(engagement: Engagement, objectives: Objective[], p
   if (offenceSource() === 'cyberstrike') {
     try {
       return buildScenarioFromCyberStrike(engagement, objectives, policy);
+    } catch (err) {
+      if (err instanceof CyberstrikeUnavailable) {
+        console.warn(`[offence] CyberStrike unavailable (${err.reason}); falling back to scripted source`);
+        return buildScripted(engagement, objectives, policy);
+      }
+      throw err;
+    }
+  }
+  return buildScripted(engagement, objectives, policy);
+}
+
+/**
+ * Async scenario build. For the scripted source this resolves immediately; for CyberStrike
+ * it awaits the real scan WITHOUT blocking the event loop. On CyberstrikeUnavailable it falls
+ * back to the scripted source (logged), so a run never fails just because real mode can't run.
+ */
+export async function buildScenarioAsync(engagement: Engagement, objectives: Objective[], policy: RoEPolicy): Promise<Beat[]> {
+  if (offenceSource() === 'cyberstrike') {
+    try {
+      return await buildScenarioFromCyberStrikeAsync(engagement, objectives, policy);
     } catch (err) {
       if (err instanceof CyberstrikeUnavailable) {
         console.warn(`[offence] CyberStrike unavailable (${err.reason}); falling back to scripted source`);

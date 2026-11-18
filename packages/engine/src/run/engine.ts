@@ -18,7 +18,7 @@ import { auditAllow, auditDeny, auditEvent } from '../rtl/audit.js';
 import { gradeSeverity } from '../rtl/report.js';
 import { now } from '../rtl/hash.js';
 import { classifyAction } from '../cc/detection.js';
-import { buildScenario, type ScriptedMove } from '../offence/source.js';
+import { buildScenarioAsync, type Beat, type ScriptedMove } from '../offence/source.js';
 
 type Subscriber = (frame: StreamFrame) => void;
 
@@ -26,7 +26,7 @@ interface RunContext {
   engagement: Engagement;
   policy: RoEPolicy;
   modelPolicy: ModelPolicy;
-  beats: ReturnType<typeof buildScenario>;
+  beats: Beat[];
   cursor: number;
   state: RunState;
   subscribers: Set<Subscriber>;
@@ -105,7 +105,7 @@ export function startRun(principal: Principal, engagementId: string): RunState {
   if (!ctx || ctx.state.phase === 'complete' || ctx.state.phase === 'halted') {
     ctx = {
       engagement, policy, modelPolicy,
-      beats: buildScenario(engagement, objectives, policy),
+      beats: [],
       cursor: 0,
       state: freshState(engagementId, objectives[0]?.id),
       subscribers: ctx?.subscribers ?? new Set(),
@@ -116,13 +116,45 @@ export function startRun(principal: Principal, engagementId: string): RunState {
   if (ctx.running) return ctx.state;
 
   ctx.cancel = false;
-  ctx.state.phase = 'running';
   ctx.state.started_at = ctx.state.started_at ?? now();
   update('engagements', (e) => e.id === engagementId, (e) => { e.status = 'running'; });
   auditEvent(principal, 'run', 'engagement', `run started`, { engagement_id: engagementId });
-  persistState(ctx);
-  void loop(ctx);
+
+  // Build the scenario asynchronously so a slow real-engine (CyberStrike) scan never blocks
+  // the event loop. The run sits in 'planning' until the beats are ready, then the loop plays
+  // them. An already-built scenario (e.g. resuming after pause) skips straight to the loop.
+  if (ctx.beats.length === 0) {
+    ctx.state.phase = 'planning';
+    persistState(ctx);
+    void planAndRun(ctx, objectives);
+  } else {
+    ctx.state.phase = 'running';
+    persistState(ctx);
+    void loop(ctx);
+  }
   return ctx.state;
+}
+
+/** Async scenario build + playback. Keeps the hot path off the event loop for real scans. */
+async function planAndRun(ctx: RunContext, objectives: Objective[]): Promise<void> {
+  let beats: Beat[];
+  try {
+    beats = await buildScenarioAsync(ctx.engagement, objectives, ctx.policy);
+  } catch (err) {
+    ctx.state.phase = 'halted';
+    ctx.state.halted_reason = err instanceof Error ? err.message : 'scenario build failed';
+    update('engagements', (e) => e.id === ctx.engagement.id, (e) => { e.status = 'review'; });
+    auditEvent(ctx.principal, 'run', 'engagement', `run build failed: ${ctx.state.halted_reason}`, { engagement_id: ctx.engagement.id });
+    persistState(ctx);
+    broadcast(ctx, { type: 'halt', reason: ctx.state.halted_reason });
+    return;
+  }
+  if (ctx.cancel) return; // paused/halted/stopped while the scan was running
+  ctx.beats = beats;
+  ctx.cursor = 0;
+  ctx.state.phase = 'running';
+  persistState(ctx);
+  await loop(ctx);
 }
 
 export function pauseRun(principal: Principal, engagementId: string): RunState {
@@ -206,7 +238,7 @@ async function stepMove(ctx: RunContext, move: ScriptedMove): Promise<void> {
 
   // M9 → M1: gate the invocation at the single boundary.
   const result = gateInvocation(
-    { tool: move.tool, target: move.target, technique: move.technique, source: 'native', destructive: move.destructive },
+    { tool: move.tool, target: move.target, technique: move.technique, source: 'native', destructive: move.destructive, discovery: move.agent === 'cyberstrike' },
     ctx.policy,
   );
   const tech = describe(move.technique ?? 'T1059');
